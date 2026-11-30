@@ -972,6 +972,10 @@ button.tile:hover {
   border-radius: var(--radius);
   box-shadow: var(--shadow-overlay);
 }
+.menu-list.menu-up {
+  top: auto;
+  bottom: calc(100% + var(--space-1));
+}
 .menu-list a,
 .menu-list button {
   display: flex;
