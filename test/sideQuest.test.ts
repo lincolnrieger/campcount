@@ -89,6 +89,11 @@ describe('Side Quest', () => {
     const leader = await ava.open(c.token('Dee'));
     expect(leader.body.collect).toMatchObject({ fresh: false, leader: true });
     expect(leader.body.collect.standing.collected).toBe(0);
+    // "This is my card": a leader on a phone a young person used opens their own page.
+    const mine = await ava.open(c.token('Dee'), { claim: true });
+    expect(mine.body.collect).toBeUndefined();
+    expect(mine.body.sideQuest).toBeNull();
+    expect((await ava.open(c.token('Ben'))).body.collect).toBeUndefined();
     // A leader's own phone has no game, and opening a youth lanyard on it collects nobody.
     const dee = phone();
     const own = await dee.open(c.token('Dee'));

@@ -985,6 +985,10 @@ function CollectScreen({ result, onDone, onMine }: { result: CollectResult; onDo
           <button ref={done} type="button" className="pp-btn" onClick={onDone}>
             Keep collecting
           </button>
+          {/* Often it's the leader scanning their own lanyard on a phone a young person used before. */}
+          <button type="button" className="pp-link pp-not-friend" onClick={onMine}>
+            This is my card
+          </button>
         </div>
       </div>
     );
