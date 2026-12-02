@@ -63,6 +63,10 @@ export async function issueStatements(env: Env, eventId: string, registrationIds
   return statements;
 }
 
+export async function encryptToken(env: Env, token: string): Promise<string> {
+  return encryptString(env.AUTH_SECRET, PURPOSE, token);
+}
+
 export async function decryptToken(env: Env, ciphertext: string): Promise<string> {
   return decryptString(env.AUTH_SECRET, PURPOSE, ciphertext);
 }

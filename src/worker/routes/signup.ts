@@ -358,6 +358,11 @@ publicSignupRoutes.post('/identify', async (c) => {
       .bind(e.id, await shortCodeKey(c.env, normaliseShortCode(input.shortCode)))
       .first();
   }
+  if (!row && 'token' in input) {
+    // A spare lanyard nobody's been put on yet.
+    const spare = await c.env.DB.prepare(`SELECT 1 FROM spare_cards WHERE token_hash = ? AND linked_at IS NULL`).bind(await hashToken(input.token)).first();
+    if (spare) throw new ApiError(404, 'spare_card', 'This is a spare lanyard that isn’t set up for anyone yet. Ask a leader to link it to you.');
+  }
   if (!row) throw notRecognised();
   const person = await personFor(c, { registrationId: row.registration_id, credentialId: row.id }).catch(() => {
     throw notRecognised();
