@@ -442,3 +442,20 @@
 .ly-actionbar .btn .icon {
   flex: none;
 }
+
+/* ---------- Spare cards ---------- */
+.spare-make {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+.spare-make .input {
+  width: 6rem;
+}
+.spare-make .btn-row {
+  margin-bottom: 2px;
+}
+.spare-list .ly-chip-row {
+  margin: var(--space-3) 0;
+}

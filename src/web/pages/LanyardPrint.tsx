@@ -46,7 +46,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-AU', { day: 'n
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** Design | Print, at the top of both lanyard pages. `end` sits at the right of the row (save status). */
-export function LanyardTabs({ base, current, end }: { base: string; current: 'design' | 'print'; end?: ReactNode }) {
+export function LanyardTabs({ base, current, end }: { base: string; current: 'design' | 'print' | 'spares'; end?: ReactNode }) {
   const { can } = useEvent();
   return (
     <div className="ly-tabs-row">
@@ -59,6 +59,11 @@ export function LanyardTabs({ base, current, end }: { base: string; current: 'de
         {can('credentials.manage') && (
           <Link to={`${base}/people/lanyards/print`} aria-current={current === 'print' ? 'page' : undefined}>
             Print
+          </Link>
+        )}
+        {can('credentials.manage') && (
+          <Link to={`${base}/people/lanyards/spares`} aria-current={current === 'spares' ? 'page' : undefined}>
+            Spare cards
           </Link>
         )}
       </nav>

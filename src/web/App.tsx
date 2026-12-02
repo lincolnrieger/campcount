@@ -57,6 +57,7 @@ import { PageHeader, EmptyState } from './ui';
 const Scan = lazy(() => import('./pages/Scan').then((m) => ({ default: m.Scan })));
 const ParticipantLinks = lazy(() => import('./pages/ParticipantLinks').then((m) => ({ default: m.ParticipantLinks })));
 const LanyardDesigner = lazy(() => import('./pages/LanyardDesigner').then((m) => ({ default: m.LanyardDesigner })));
+const SpareCards = lazy(() => import('./pages/SpareCards').then((m) => ({ default: m.SpareCards })));
 const LanyardPrint = lazy(() => import('./pages/LanyardPrint').then((m) => ({ default: m.LanyardPrint })));
 const SignupKiosk = lazy(() => import('./pages/Signup').then((m) => ({ default: m.SignupKiosk })));
 const Participant = lazy(() => import('./pages/Participant').then((m) => ({ default: m.Participant })));
@@ -205,6 +206,7 @@ function EventSiteApp({ site }: { site: Extract<SiteInfo, { kind: 'event' }> }) 
             <Route path="people/add" element={<AddPerson />} />
             <Route path="people/lanyards" element={<LanyardDesigner />} />
             <Route path="people/lanyards/print" element={<LanyardPrint />} />
+            <Route path="people/lanyards/spares" element={<SpareCards />} />
             <Route path="people/roll-sheet" element={<RollSheet />} />
             <Route path="people/links" element={<ParticipantLinks />} />
             <Route path="people/share" element={<ShareLinks />} />
@@ -287,6 +289,7 @@ function PlatformApp() {
             <Route path="people/add" element={<AddPerson />} />
             <Route path="people/lanyards" element={<LanyardDesigner />} />
             <Route path="people/lanyards/print" element={<LanyardPrint />} />
+            <Route path="people/lanyards/spares" element={<SpareCards />} />
             <Route path="people/roll-sheet" element={<RollSheet />} />
             <Route path="people/links" element={<ParticipantLinks />} />
             <Route path="people/share" element={<ShareLinks />} />

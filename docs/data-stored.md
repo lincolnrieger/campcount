@@ -18,6 +18,7 @@ and their role.
 | Role: participant or leader | Lanyard word and colour, totals | Plain | 2 years |
 | Status (active or withdrawn) | Running the camp | Plain | 2 years |
 | Lanyard QR code and typed code | Scanning | Encrypted | Code disabled at 90 days, deleted at 2 years |
+| Spare lanyard QR code and typed code (no name, until linked to someone) | Giving a lanyard on the day | Encrypted | Deleted at 90 days |
 | Scans: who, where, when, in or out, which phone or staff member | Check-in and check-out | Personal | 2 years |
 | Activity bookings, team members, duty rosters | Running the camp | Personal | 2 years |
 | Side Quest: who scanned whom (optional game) | The game | Personal | **90 days** |
