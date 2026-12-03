@@ -66,18 +66,16 @@ export async function sealExisting(env: Env): Promise<{ people: number; cards: n
   return counts;
 }
 
-let sealed: Promise<void> | null = null;
+// A plain flag, not a shared promise: Workers refuses to let one request wait on
+// a promise another request created (handle_cross_request_promise_resolution),
+// and a cached promise then fails every later request on this instance.
+let sealed = false;
 
 /** Run sealExisting once per Worker instance before anything else touches the data. */
-export function ensureSealed(env: Env): Promise<void> {
-  sealed ??= sealExisting(env).then(
-    (r) => {
-      if (r.people + r.cards > 0) console.log(JSON.stringify({ level: 'info', event: 'sealed_existing', ...r }));
-    },
-    (err: unknown) => {
-      sealed = null; // try again on the next request
-      throw err;
-    },
-  );
-  return sealed;
+export async function ensureSealed(env: Env): Promise<void> {
+  if (sealed) return;
+  // Requests that arrive together may each run it; it's safe to run any number of times.
+  const r = await sealExisting(env);
+  sealed = true;
+  if (r.people + r.cards > 0) console.log(JSON.stringify({ level: 'info', event: 'sealed_existing', ...r }));
 }
