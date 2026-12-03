@@ -58,25 +58,26 @@ export interface EventModel {
  * screens at HQ this keeps that to about one read per camp per few seconds.
  * Only for dashboards: reports, close-out and edits always load fresh.
  * The cache lives in this Worker instance's memory only, and callers check
- * permission before using it.
+ * permission before using it. It holds finished models, never a pending
+ * promise: Workers won't let one request wait on a promise another request
+ * created (handle_cross_request_promise_resolution).
  */
 const DASHBOARD_TTL_MS = 5_000;
-const dashboardCache = new Map<string, { at: number; model: Promise<EventModel> }>();
+const dashboardCache = new Map<string, { at: number; model: EventModel }>();
 
 /** Drop a camp's cached dashboard model (after a scan is recorded through this instance). */
 export function forgetDashboard(eventId: string): void {
   for (const key of dashboardCache.keys()) if (key.startsWith(`${eventId}:`)) dashboardCache.delete(key);
 }
 
-export function loadEventModelForDashboard(db: D1Database, eventId: string, includeSite: boolean, fresh = false): Promise<EventModel> {
+export async function loadEventModelForDashboard(db: D1Database, eventId: string, includeSite: boolean, fresh = false): Promise<EventModel> {
   const key = `${eventId}:${includeSite ? 1 : 0}`;
-  const now = Date.now();
+  const at = Date.now();
   const hit = dashboardCache.get(key);
-  if (!fresh && hit && now - hit.at < DASHBOARD_TTL_MS) return hit.model;
-  const model = loadEventModel(db, eventId, includeSite);
-  model.catch(() => dashboardCache.delete(key));
+  if (!fresh && hit && at - hit.at < DASHBOARD_TTL_MS) return hit.model;
+  const model = await loadEventModel(db, eventId, includeSite);
   if (dashboardCache.size > 20) dashboardCache.clear();
-  dashboardCache.set(key, { at: now, model });
+  dashboardCache.set(key, { at, model });
   return model;
 }
 

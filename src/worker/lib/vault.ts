@@ -25,7 +25,9 @@ interface VaultKeys {
   aes: CryptoKey;
   hmac: CryptoKey;
 }
-const keyCache = new Map<string, Promise<VaultKeys>>();
+// Finished keys only, never a pending promise: a promise one request created
+// can't be awaited by another (handle_cross_request_promise_resolution).
+const keyCache = new Map<string, VaultKeys>();
 /** Decrypted values, so dashboards that refresh every 30 seconds don't decrypt the same names again. */
 const plainCache = new Map<string, string>();
 const PLAIN_CACHE_MAX = 50_000;
@@ -36,22 +38,19 @@ export class MissingDataKey extends Error {
   }
 }
 
-function keys(secret: string | undefined): Promise<VaultKeys> {
+async function keys(secret: string | undefined): Promise<VaultKeys> {
   if (!secret || secret.length < 32) throw new MissingDataKey();
-  let p = keyCache.get(secret);
-  if (!p) {
-    p = (async () => {
-      const base = await crypto.subtle.importKey('raw', encoder.encode(secret), 'HKDF', false, ['deriveKey']);
-      const derive = (info: string, alg: Parameters<SubtleCrypto['deriveKey']>[2], usages: string[]) =>
-        crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: encoder.encode(info) }, base, alg, false, usages);
-      return {
-        aes: await derive('campcount participant data v1', { name: 'AES-GCM', length: 256 }, ['encrypt', 'decrypt']),
-        hmac: await derive('campcount participant lookup v1', { name: 'HMAC', hash: 'SHA-256', length: 256 }, ['sign']),
-      };
-    })();
-    keyCache.set(secret, p);
-  }
-  return p;
+  const hit = keyCache.get(secret);
+  if (hit) return hit;
+  const base = await crypto.subtle.importKey('raw', encoder.encode(secret), 'HKDF', false, ['deriveKey']);
+  const derive = (info: string, alg: Parameters<SubtleCrypto['deriveKey']>[2], usages: string[]) =>
+    crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: encoder.encode(info) }, base, alg, false, usages);
+  const derived: VaultKeys = {
+    aes: await derive('campcount participant data v1', { name: 'AES-GCM', length: 256 }, ['encrypt', 'decrypt']),
+    hmac: await derive('campcount participant lookup v1', { name: 'HMAC', hash: 'SHA-256', length: 256 }, ['sign']),
+  };
+  keyCache.set(secret, derived);
+  return derived;
 }
 
 function b64url(bytes: Uint8Array): string {
