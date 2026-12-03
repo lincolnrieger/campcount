@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { ApiFailure } from '../api';
 import { Button } from './Button';
 import { Icon } from './Icon';
+import { useSession } from '../session';
 import type { IconName } from './Icon';
 
 export type Tone = 'neutral' | 'success' | 'warning' | 'error' | 'info' | 'brand';
@@ -47,15 +48,33 @@ export function LoadError({ error, onRetry, what = 'this', message }: { error: A
           : error.status >= 500
             ? 'CampCount had a problem. Try again in a moment.'
             : error.message);
+  const noAccess = error.status === 403 || error.status === 404;
   return (
     <Notice tone="error" title={`Couldn't load ${what}`}>
       <p>{text}</p>
-      {onRetry && error.status !== 403 && error.status !== 404 && (
+      {onRetry && !noAccess && (
         <Button small onAction={onRetry} busyLabel="Trying again…">
           Try again
         </Button>
       )}
+      {noAccess && <WrongAccount />}
     </Notice>
+  );
+}
+
+/** Some people have two accounts: say which one this is, and offer to switch. */
+function WrongAccount() {
+  const { me, signOut } = useSession();
+  if (me?.kind !== 'user') return null;
+  return (
+    <>
+      <p>
+        You're signed in as <strong>{me.user.email}</strong>. If you have another account, sign out and sign in with that one.
+      </p>
+      <Button small onAction={signOut} busyLabel="Signing out…">
+        Sign out
+      </Button>
+    </>
   );
 }
 

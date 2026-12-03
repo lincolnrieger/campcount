@@ -30,6 +30,31 @@ export function BrandMark({ size = 28 }: { size?: number }) {
   );
 }
 
+/**
+ * Who is signed in, at the foot of the sidebar: name and email (some people
+ * have two accounts), a link to Account, and Sign out.
+ */
+export function SidebarUser({ current }: { current: boolean }) {
+  const { me, signOut } = useSession();
+  if (me?.kind !== 'user') return null;
+  return (
+    <div className="sidebar-foot">
+      <Link to="/account" className="sidebar-user" aria-current={current ? 'page' : undefined}>
+        <span className="avatar" aria-hidden="true">
+          {initials(me.user.displayName)}
+        </span>
+        <span className="sidebar-user-text">
+          <strong>{me.user.displayName}</strong>
+          <span>{me.user.email}</span>
+        </span>
+      </Link>
+      <button type="button" className="btn btn-secondary btn-small sidebar-sign-out" onClick={() => void signOut()}>
+        Sign out
+      </button>
+    </div>
+  );
+}
+
 function initials(name: string): string {
   return name
     .split(/\s+/)
@@ -118,15 +143,7 @@ function Sidebar({ isAdmin }: { isAdmin: boolean }) {
           </div>
         )}
       </nav>
-      <Link to="/account" className="sidebar-user" aria-current={area.account ? 'page' : undefined}>
-        <span className="avatar" aria-hidden="true">
-          {initials(me.user.displayName)}
-        </span>
-        <span className="sidebar-user-text">
-          <strong>{me.user.displayName}</strong>
-          <span>Account</span>
-        </span>
-      </Link>
+      <SidebarUser current={area.account} />
     </aside>
   );
 }

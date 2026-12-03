@@ -3,7 +3,7 @@ import { Link, Outlet, useLocation } from 'react-router';
 import { Icon } from './Icon';
 import type { IconName } from './Icon';
 import { Badge } from './Feedback';
-import { BrandMark, EventNavList } from './AppShell';
+import { BrandMark, EventNavList, SidebarUser } from './AppShell';
 import { stopPreview } from '../components/ViewAs';
 import { useSession } from '../session';
 import { activeNav, useShell } from '../shell';
@@ -70,20 +70,7 @@ export function SiteShell() {
             )}
             <EventNavList base="" sections={sections} label={`${site.name} sections`} />
           </nav>
-          <Link to="/account" className="sidebar-user" aria-current={location.pathname.startsWith('/account') ? 'page' : undefined}>
-            <span className="avatar" aria-hidden="true">
-              {me.user.displayName
-                .split(/\s+/)
-                .filter(Boolean)
-                .slice(0, 2)
-                .map((p) => p[0]!.toUpperCase())
-                .join('')}
-            </span>
-            <span className="sidebar-user-text">
-              <strong>{me.user.displayName}</strong>
-              <span>Account</span>
-            </span>
-          </Link>
+          <SidebarUser current={location.pathname.startsWith('/account')} />
         </aside>
       )}
       <div className="shell-main">
