@@ -86,6 +86,23 @@ async function sessions(db: D1Database, eventId: string): Promise<SignupSession[
   }));
 }
 
+/**
+ * Activities with no set time that nobody books: people just turn up
+ * (the climbing wall, the craft tent). Team events have their own tab.
+ */
+async function dropIns(db: D1Database, eventId: string) {
+  const { results } = await db
+    .prepare(
+      `SELECT a.name, a.location FROM activities a
+        WHERE a.event_id = ? AND a.status = 'active' AND a.kind = 'activity' AND a.starts_at IS NULL AND a.signup_open = 0
+          AND NOT EXISTS (SELECT 1 FROM team_events t WHERE t.activity_id = a.id)
+        ORDER BY a.name COLLATE NOCASE`,
+    )
+    .bind(eventId)
+    .all<{ name: string; location: string }>();
+  return results.map((a) => ({ name: a.name, location: a.location }));
+}
+
 const signupOpen = (e: SignupEvent) => e.feature_self_signup === 1 && (e.status === 'open' || e.status === 'draft');
 
 /**
@@ -249,7 +266,7 @@ async function personView(c: AppContext, base: Person, opts: { sideQuest?: boole
   const p = opts.reduced ? { ...base, reduced: true, mask: opts.mask ?? base.mask } : base;
   const on = (f: LinkFeature) => hasFeature(p.mask, f);
   const sideQuestOn = opts.sideQuest === true && p.event.feature_side_quest === 1 && p.kind === 'youth';
-  const [list, booked, programmeList, teams, done, quest, duties, banner] = await Promise.all([
+  const [list, booked, programmeList, teams, done, quest, duties, banner, dropInList] = await Promise.all([
     sessions(c.env.DB, p.event.id),
     c.env.DB.prepare(
       `SELECT b.activity_id, b.source, a.name, a.location, a.starts_at, a.ends_at
@@ -264,6 +281,7 @@ async function personView(c: AppContext, base: Person, opts: { sideQuest?: boole
     sideQuestOn ? standing(c.env.DB, p.event.id, p.registrationId) : Promise.resolve(null),
     dutiesFor(c.env.DB, p.event.id, p.registrationId),
     bannerUrl(c.env.DB, p.event.id),
+    dropIns(c.env.DB, p.event.id),
   ]);
   return {
     pass: await makePass(c, p),
@@ -289,6 +307,8 @@ async function personView(c: AppContext, base: Person, opts: { sideQuest?: boole
     open: signupOpen(p.event),
     sessions: on('book') ? list : [],
     programme: programmeList.filter((i) => (i.kind === 'meal' ? on('food') : on('programme'))),
+    // Activities at any time with no booking: just turn up.
+    dropIns: on('programme') || on('book') ? dropInList : [],
     // Teams are for young people.
     teamEvents: !on('teams')
       ? []

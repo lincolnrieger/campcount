@@ -157,6 +157,26 @@ describe('activity sign-up', () => {
   });
 });
 
+describe('drop-in activities and programme items', () => {
+  it('lists untimed activities nobody books as drop-ins, and programme items on the schedule only', async () => {
+    const c = await camp();
+    const add = (body: Record<string, unknown>) => api(`/events/${c.eventId}/activities`, { cookie: c.manager.cookie, body });
+    await add({ name: 'Climbing wall', location: 'Hall' });
+    await add({ name: 'Bookable any time', signupOpen: true });
+    await add({ name: 'Rego open', kind: 'program', startsAt: '2026-12-05T08:00:00+10:30', endsAt: '2026-12-05T09:00:00+10:30' });
+    const cancelled = await json(await add({ name: 'Cancelled drop-in' }));
+    await api(`/events/${c.eventId}/activities/${cancelled.id}`, { cookie: c.manager.cookie, method: 'PATCH', body: { status: 'cancelled' } });
+
+    const view = await json(await api('/public/signup/identify', { body: { token: c.card('100').token } }));
+    expect(view.dropIns).toEqual([
+      { name: 'Climbing wall', location: 'Hall' },
+      { name: 'Staff only', location: '' },
+    ]);
+    expect(view.sessions.map((s: { name: string }) => s.name)).not.toContain('Rego open');
+    expect(view.programme.find((i: { name: string }) => i.name === 'Rego open')).toMatchObject({ kind: 'program', capacity: null });
+  });
+});
+
 describe('stations', () => {
   it('can be renamed, pointed at something else, and reopened with a new pairing code', async () => {
     const c = await camp();

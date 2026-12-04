@@ -429,6 +429,16 @@ button.pp-state.is-booked {
   font-weight: var(--weight-bold);
   line-height: 1.1;
 }
+.pp-state.is-dropin {
+  border: 1px dashed var(--pp-green);
+  background: transparent;
+  color: var(--pp-green);
+}
+.pp-dropins {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
 .pp-state.is-full,
 .pp-state.is-off {
   background: var(--pp-bg);

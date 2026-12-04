@@ -114,7 +114,7 @@ export function Schedule() {
   const meals = useApi<{ meals: Meal[] }>(manageMeals ? `/events/${event.id}/meals` : null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [adding, setAdding] = useState<{ day: string; start: number } | null>(null);
+  const [adding, setAdding] = useState<{ day: string; start: number; kind?: AddKind } | null>(null);
   const today = todayInZone(tz);
   const [phoneDay, setPhoneDay] = useState(days.includes(today) ? today : days[0]!);
   const [kinds, setKinds] = useRemembered<Kind[]>(`schedule-kinds:${event.id}`, []);
@@ -319,7 +319,11 @@ export function Schedule() {
             </ButtonLink>
           )
         }
-        menu={[manageActivities && { label: 'Add activity', to: `${base}/activities/new` }, { label: 'Print schedule', onSelect: () => window.print() }]}
+        menu={[
+          manageActivities && { label: 'Add activity', to: `${base}/activities/new` },
+          manageActivities && editable && { label: 'Add programme item', onSelect: () => setAdding({ day: days.includes(today) ? today : days[0]!, start: 9 * 60, kind: 'program' }) },
+          { label: 'Print schedule', onSelect: () => window.print() },
+        ]}
       />
       <div className="sections pg-sections">
         {!editable && <Banner>The event is closed, so the schedule is read-only.</Banner>}
@@ -557,7 +561,7 @@ export function Schedule() {
         )}
       </Sheet>
 
-      <Sheet open={adding !== null} title="Add a session" onClose={() => setAdding(null)}>
+      <Sheet open={adding !== null} title={adding?.kind === 'program' ? 'Add a programme item' : 'Add to the schedule'} onClose={() => setAdding(null)}>
         {adding && (
           <AddPanel
             at={adding}
@@ -566,7 +570,8 @@ export function Schedule() {
             canMeal={manageMeals}
             onAdd={async (kind, body) => {
               try {
-                await api(`/events/${event.id}/${kind === 'activity' ? 'activities' : 'meals'}`, { body });
+                // A programme item (Rego open, Welcome…) is an activity that is on the schedule only: never booked or scanned.
+                await api(`/events/${event.id}/${kind === 'meal' ? 'meals' : 'activities'}`, { body: kind === 'program' ? { ...body, kind: 'program' } : body });
                 await reload();
                 setAdding(null);
                 toast(`${body.name} added`);
@@ -684,7 +689,10 @@ function SessionPanel({
   );
 }
 
-/** Click an empty spot: add an activity or meal right there. */
+type AddKind = 'activity' | 'program' | 'meal';
+const ADD_LABEL: Record<AddKind, string> = { activity: 'activity', program: 'programme item', meal: 'meal' };
+
+/** Click an empty spot: add an activity, programme item or meal right there. */
 function AddPanel({
   at,
   days,
@@ -694,15 +702,15 @@ function AddPanel({
   onAdd,
   onCancel,
 }: {
-  at: { day: string; start: number };
+  at: { day: string; start: number; kind?: AddKind };
   days: string[];
   canActivity: boolean;
   canMeal: boolean;
   tz: string;
-  onAdd: (kind: 'activity' | 'meal', body: { name: string; location: string; startsAt: string; endsAt: string | null }) => Promise<void>;
+  onAdd: (kind: AddKind, body: { name: string; location: string; startsAt: string; endsAt: string | null }) => Promise<void>;
   onCancel: () => void;
 }) {
-  const [kind, setKind] = useState<'activity' | 'meal'>(canActivity ? 'activity' : 'meal');
+  const [kind, setKind] = useState<AddKind>(at.kind ?? (canActivity ? 'activity' : 'meal'));
   const [name, setName] = useState('');
   const [location, setLocation] = useState('');
   const [day, setDay] = useState(at.day);
@@ -723,18 +731,20 @@ function AddPanel({
   }
   return (
     <form className="form" onSubmit={(e) => void submit(e)} noValidate>
-      {canActivity && canMeal && (
+      {canActivity && (
         <Segmented
           label="What are you adding?"
           value={kind}
           onChange={setKind}
           options={[
-            { value: 'activity', label: 'Activity' },
-            { value: 'meal', label: 'Meal' },
+            { value: 'activity' as const, label: 'Activity' },
+            { value: 'program' as const, label: 'Programme' },
+            ...(canMeal ? [{ value: 'meal' as const, label: 'Meal' }] : []),
           ]}
         />
       )}
-      <Field id="ap-name" label="Name" error={errors.name}>
+      {kind === 'program' && <p className="meta">For things like Rego open, Welcome or Depart. It shows on everyone’s schedule; nobody books or scans in.</p>}
+      <Field id="ap-name" label="Name" hint={kind === 'program' ? 'Like Rego open' : undefined} error={errors.name}>
         {/* The panel opens because they clicked a spot to add something: start typing straight away. */}
         {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
         <input className="input" value={name} autoFocus onChange={(e) => setName(e.target.value)} autoComplete="off" />
@@ -761,7 +771,7 @@ function AddPanel({
       </Field>
       <div className="btn-row">
         <Button type="submit" kind="primary" busy={busy} busyLabel="Adding…">
-          Add {kind}
+          Add {ADD_LABEL[kind]}
         </Button>
         <Button onClick={onCancel}>Cancel</Button>
       </div>
