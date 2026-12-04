@@ -111,15 +111,50 @@ describe('Side Quest', () => {
     expect(list.players).toBe(5);
   });
 
-  it('opens a leader\'s own page from "this is my card" on a camper\'s phone', async () => {
+  it('never lets a phone that belongs to someone be claimed for another card', async () => {
     const c = await camp();
     const ava = phone();
     await ava.open(c.token('Ava'));
-    const mine = await ava.open(c.token('Dee'), { claim: true });
-    expect(mine.body.collect).toBeUndefined();
-    expect(mine.body.person.firstName).toBe('Dee');
-    // The phone is now Dee's: scanning Ben collects him for Dee.
-    expect((await ava.open(c.token('Ben'))).body.collect.owner.firstName).toBe('Dee');
+    // The old "this is my card" switch is gone: the request is refused.
+    expect((await api('/public/signup/identify', { body: { token: c.token('Dee'), claim: true }, headers: { Cookie: ava.cookie } })).status).toBe(400);
+    // Opening Dee's card still just collects Dee for Ava.
+    expect((await ava.open(c.token('Dee'))).body.collect.owner.firstName).toBe('Ava');
+    expect((await ava.open(c.token('Ava'))).body.person.firstName).toBe('Ava');
+  });
+
+  it('collects from the Scan tab, and never shows or hands over a card there', async () => {
+    const c = await camp();
+    const ava = phone();
+    await ava.open(c.token('Ava'));
+    const got = await ava.open(c.token('Ben'), { scan: true });
+    expect(got.body.collect).toMatchObject({ fresh: true, friend: { firstName: 'Ben' }, owner: { firstName: 'Ava' } });
+    const own = await api('/public/signup/identify', { body: { token: c.token('Ava'), scan: true }, headers: { Cookie: ava.cookie } });
+    expect(own.status).toBe(409);
+    expect((await json(own)).error.code).toBe('own_card');
+    // A phone that isn't anyone's yet can't use it to take a card.
+    const fresh = await api('/public/signup/identify', { body: { token: c.token('Cal'), scan: true } });
+    expect(fresh.status).toBe(409);
+    expect(fresh.headers.get('Set-Cookie')).toBeNull();
+  });
+
+  it('shows everyone the top three and their own place', async () => {
+    const c = await camp();
+    const phones = Object.fromEntries(['Ava', 'Ben', 'Cal', 'Dee', 'Eli'].map((n) => [n, phone()]));
+    for (const [n, p] of Object.entries(phones)) await p.open(c.token(n));
+    const plays: Record<string, string[]> = { Eli: ['Ava', 'Ben', 'Cal', 'Dee'], Dee: ['Ava', 'Ben', 'Cal'], Cal: ['Ava', 'Ben'], Ben: ['Cal'], Ava: [] };
+    for (const [n, friends] of Object.entries(plays)) for (const f of friends) await phones[n]!.open(c.token(f));
+    const ben = (await phones.Ben!.open(c.token('Ben'))).body.sideQuest;
+    expect(ben).toMatchObject({ rank: 4, players: 4 });
+    expect(ben.board.map((b: { name: string; place: number; isYou: boolean }) => [b.name, b.place, b.isYou])).toEqual([
+      ['Eli S.', 1, false],
+      ['Dee S.', 2, false],
+      ['Cal S.', 3, false],
+      ['Ben S.', 4, true],
+    ]);
+    // Someone who hasn't collected anyone yet still sees the top three.
+    const ava = (await phones.Ava!.open(c.token('Ava'))).body.sideQuest;
+    expect(ava.rank).toBeNull();
+    expect(ava.board).toHaveLength(3);
   });
 
   it('never collects at the shared sign-up kiosk or with a typed code', async () => {
@@ -144,13 +179,10 @@ describe('Side Quest', () => {
     expect(ben.setCookie).toBeNull();
   });
 
-  it('lets someone say "this is my card", and ignores a forged phone cookie', async () => {
+  it('ignores a forged phone cookie', async () => {
     const c = await camp();
     const parent = phone();
     await parent.open(c.token('Ava'));
-    const sibling = await parent.open(c.token('Ben'), { claim: true });
-    expect(sibling.body.person.firstName).toBe('Ben');
-    expect((await parent.open(c.token('Ben'))).body.person.firstName).toBe('Ben');
 
     const forged = phone();
     forged.cookie = parent.cookie.replace(/.$/, (ch) => (ch === 'a' ? 'b' : 'a'));
@@ -200,7 +232,7 @@ describe('Side Quest', () => {
     expect((await api(`/events/${c.eventId}/side-quest/collections/restore`, { cookie: c.manager.cookie, body: { items: res.removed } })).status).toBe(200);
     expect((await list()).collections).toHaveLength(3);
     // Ava's own page counts it again.
-    expect((await ava.open(c.token('Ava'), { claim: true })).body.sideQuest.collected).toBe(2);
+    expect((await ava.open(c.token('Ava'))).body.sideQuest.collected).toBe(2);
 
     // Staff who can only see reports can look but not take away.
     const viewer = await createUser();

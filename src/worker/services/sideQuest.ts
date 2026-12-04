@@ -89,7 +89,7 @@ export interface Standing {
   /** 1 = top. Ties share a place. Null until they've collected someone. */
   rank: number | null;
   players: number;
-  /** The top three and the people either side of them, by first name and initial only. */
+  /** The top three, and their own row if they're further down, by first name and initial only. */
   board: { place: number; name: string; collected: number; isYou: boolean }[];
   quests: Quest[];
 }
@@ -140,7 +140,7 @@ export async function standing(db: D1Database, eventId: string, registrationId: 
   const placeOf = (n: number) => 1 + table.filter((r) => r.n > n).length;
   const myIndex = table.findIndex((r) => r.id === registrationId);
   const show = new Set<number>([0, 1, 2]);
-  if (myIndex >= 0) for (let i = myIndex - 2; i <= myIndex + 2; i++) if (i >= 0 && i < table.length) show.add(i);
+  if (myIndex >= 0) show.add(myIndex);
   const board = [...show]
     .filter((i) => i < table.length)
     .sort((a, b) => a - b)

@@ -363,8 +363,8 @@ publicSignupRoutes.get('/event/:code', async (c) => {
 
 const identifySchema = z.union([
   // A lanyard link opened on a phone (or the kiosk camera, with the screen's code).
-  // claim: "this is my card", making this phone belong to this person.
-  z.strictObject({ token: z.string().regex(/^[A-Za-z0-9_-]{22}$/), code: z.string().max(64).optional(), claim: z.boolean().optional() }),
+  // scan: from the Scan tab on someone's own page. It only ever collects: never shows or hands over the card's page.
+  z.strictObject({ token: z.string().regex(/^[A-Za-z0-9_-]{22}$/), code: z.string().max(64).optional(), scan: z.literal(true).optional() }),
   z.strictObject({ shortCode: z.string().trim().max(24), code: z.string().max(64) }),
 ]);
 
@@ -406,13 +406,15 @@ publicSignupRoutes.post('/identify', async (c) => {
   if (input.code && person.event.signup_code !== input.code) throw notRecognised();
 
   // The kiosk and typed codes are shared screens: they never belong to anyone.
+  if ('scan' in input && input.scan && input.code) throw notRecognised();
   const ownLink = 'token' in input && !input.code;
   // A typed number could be anyone's: show just enough to book (no surname, group, duties or team-mates).
   if (!ownLink) return c.json(await personView(c, person, { reduced: !('token' in input) }));
 
   const scanned = { registrationId: person.registrationId, credentialId: person.credentialId };
-  const claim = 'claim' in input && input.claim === true;
-  const me = claim ? null : await readMe(c);
+  // A phone that belongs to someone can't be handed to another card: people were
+  // claiming friends' cards as their own. It frees up when the cookie runs out.
+  const me = await readMe(c);
   const mine = me && me.registrationId === person.registrationId;
   const someoneElse = me && !mine && (await meIsValid(c.env.DB, me, person.event.id));
 
@@ -428,6 +430,10 @@ publicSignupRoutes.post('/identify', async (c) => {
         standing: await standing(c.env.DB, person.event.id, owner.registrationId),
       },
     });
+  }
+  if ('scan' in input && input.scan) {
+    if (mine) throw new ApiError(409, 'own_card', 'That’s your own card. Scan a friend’s lanyard to collect them.');
+    throw new ApiError(409, 'cannot_collect', 'This phone can’t collect right now. Open your own camp page by scanning your lanyard with the camera app.');
   }
   // Without the game, a phone that's someone else's just shows this card's page, as before.
   if (!someoneElse) await writeMe(c, scanned, person.event.ends_on);

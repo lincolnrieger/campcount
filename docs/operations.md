@@ -146,11 +146,17 @@ Side Quest). Don't announce it: kids find it.
   on the Side Quest table. Scanning someone twice shows "Bah bahhhh!".
 - Leaders play too: campers and leaders collect each other the same way
   (a leader opens their own lanyard QR on their phone, then scans others).
-- Their page then shows the Side Quest: how many people they've collected,
-  split into young people and leaders, and a short table (top three, plus the people either side of them, first names only).
+- Everyone's page has a **Quest** tab: how many people they've collected,
+  split into young people and leaders, their place ("You're 4th of 12
+  players"), and the top three (first names only), plus their own row.
+- Everyone's page also has a **Scan** tab: the page's own camera, for
+  collecting friends without leaving the page. It only ever collects: it
+  never opens the scanned person's page or makes the phone theirs.
 - Staff see the full leaderboard, with full names, under Reports, for prizes.
-- The kiosk and typed codes never collect. A parent's phone with siblings:
-  tap "This is my card, not a friend's" to switch whose phone it is.
+- The kiosk and typed codes never collect. Once a phone belongs to someone
+  it can't be switched to another card (people were claiming friends'
+  cards); it frees up two days after camp ends. Siblings sharing one phone
+  can't both collect on it.
 - Who collected whom is deleted with the camp's other sensitive data, 90
   days after it closes.
 
