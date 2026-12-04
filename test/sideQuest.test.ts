@@ -85,7 +85,7 @@ describe('Side Quest', () => {
     ]);
   });
 
-  it('lets young people collect leaders, but leaders do not collect', async () => {
+  it('lets young people and leaders collect each other', async () => {
     const c = await camp();
     const ava = phone();
     await ava.open(c.token('Ava'));
@@ -93,20 +93,33 @@ describe('Side Quest', () => {
     expect(leader.body.collect).toMatchObject({ fresh: true, friend: { firstName: 'Dee', kind: 'adult' } });
     expect(leader.body.collect.standing.collected).toBe(1);
     expect(leader.body.collect.standing.quests).toContainEqual({ key: 'leaders', label: 'Leaders', collected: 1, total: 1, done: true });
-    // "This is my card": a leader on a phone a young person used opens their own page, with no game.
-    const mine = await ava.open(c.token('Dee'), { claim: true });
-    expect(mine.body.collect).toBeUndefined();
-    expect(mine.body.sideQuest).toBeNull();
-    expect((await ava.open(c.token('Ben'))).body.collect).toBeUndefined();
-    // A leader's own phone has no game, and opening a youth lanyard on it collects nobody.
+
+    // A leader's own phone plays too: Dee collects Ben and Ava.
     const dee = phone();
     const own = await dee.open(c.token('Dee'));
-    expect(own.body.sideQuest).toBeNull();
+    expect(own.body.sideQuest).toMatchObject({ collected: 0, total: 4 });
     const kid = await dee.open(c.token('Ben'));
-    expect(kid.body.collect).toBeUndefined();
+    expect(kid.body.collect).toMatchObject({ fresh: true, friend: { firstName: 'Ben', kind: 'youth' } });
+    await dee.open(c.token('Ava'));
+    const mine = await dee.open(c.token('Dee'));
+    expect(mine.body.sideQuest).toMatchObject({ collected: 2, rank: 1, players: 2 });
+    // With no other leader at camp, a leader's only quest is the young people.
+    expect(mine.body.sideQuest.quests).toEqual([{ key: 'youth', label: 'Young people', collected: 2, total: 4, done: false }]);
+
     const list = await json(await api(`/events/${c.eventId}/side-quest/collections`, { cookie: c.manager.cookie }));
-    expect(list.collections).toHaveLength(1);
-    expect(list.players).toBe(4);
+    expect(list.collections).toHaveLength(3);
+    expect(list.players).toBe(5);
+  });
+
+  it('opens a leader\'s own page from "this is my card" on a camper\'s phone', async () => {
+    const c = await camp();
+    const ava = phone();
+    await ava.open(c.token('Ava'));
+    const mine = await ava.open(c.token('Dee'), { claim: true });
+    expect(mine.body.collect).toBeUndefined();
+    expect(mine.body.person.firstName).toBe('Dee');
+    // The phone is now Dee's: scanning Ben collects him for Dee.
+    expect((await ava.open(c.token('Ben'))).body.collect.owner.firstName).toBe('Dee');
   });
 
   it('never collects at the shared sign-up kiosk or with a typed code', async () => {

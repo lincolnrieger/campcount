@@ -271,7 +271,7 @@ async function programme(db: D1Database, eventId: string) {
 async function personView(c: AppContext, base: Person, opts: { sideQuest?: boolean; reduced?: boolean; mask?: number } = {}) {
   const p = opts.reduced ? { ...base, reduced: true, mask: opts.mask ?? base.mask } : base;
   const on = (f: LinkFeature) => hasFeature(p.mask, f);
-  const sideQuestOn = opts.sideQuest === true && p.event.feature_side_quest === 1 && p.kind === 'youth';
+  const sideQuestOn = opts.sideQuest === true && p.event.feature_side_quest === 1;
   // Song requests: only on someone's own page (a typed number could be anyone's), and only while the camp takes them.
   const songsOn = !p.reduced && songsOpen(p.event);
   const [list, booked, programmeList, teams, done, quest, duties, banner, dropInList, songs] = await Promise.all([
@@ -416,9 +416,9 @@ publicSignupRoutes.post('/identify', async (c) => {
   const mine = me && me.registrationId === person.registrationId;
   const someoneElse = me && !mine && (await meIsValid(c.env.DB, me, person.event.id));
 
-  // Young people collect; they can collect each other and leaders. Leaders don't collect.
+  // Everyone plays: young people and leaders collect each other.
   const owner = someoneElse && person.event.feature_side_quest === 1 ? await personFor(c, me).catch(() => null) : null;
-  if (owner && owner.kind === 'youth') {
+  if (owner) {
     const fresh = await collect(c.env.DB, person.event.id, me!.registrationId, person.registrationId);
     return c.json({
       collect: {
