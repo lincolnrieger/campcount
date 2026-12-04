@@ -149,6 +149,51 @@ const importMealSchema = z.object({
 });
 export const mealImportSchema = z.array(importMealSchema).min(1, 'There are no meals in it').max(100);
 
+export type MealImportFile = z.input<typeof mealImportSchema>;
+
+/**
+ * Every meal and its items in the import's own format, so a camp can
+ * download it, edit it and import it again ("Replace details and items"
+ * matches each meal by name and day). Meals without a time can't be
+ * imported, so they are left out and counted.
+ */
+export function mealExport(
+  meals: { id: string; name: string; location: string; startsAt: string | null; endsAt: string | null; menu: string; ingredients: string }[],
+  items: MealItem[],
+  timeZone: string,
+): { file: MealImportFile; skipped: number } {
+  const day = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+  const clock = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+  const timed = meals.filter((m) => m.startsAt).sort((a, b) => a.startsAt!.localeCompare(b.startsAt!) || a.name.localeCompare(b.name));
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const file = timed.map((m) => ({
+    name: m.name,
+    day: day(m.startsAt!),
+    start: clock(m.startsAt!),
+    end: m.endsAt ? clock(m.endsAt) : '',
+    place: m.location,
+    menu: m.menu,
+    notes: m.ingredients,
+    items: items
+      .filter((i) => i.mealId === m.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((i) => ({
+        name: i.name,
+        category: i.category,
+        ingredients: i.ingredients,
+        contains: i.contains,
+        may_contain: i.mayContain,
+        dietary: i.dietary,
+        is_alternative: i.isAlternative,
+        ...(i.replacesItemId && byId.get(i.replacesItemId) ? { replaces: byId.get(i.replacesItemId)!.name } : {}),
+        alternative_for: i.alternativeFor,
+        status: i.status === 'tbc' ? 'TBC' : 'confirmed',
+        internal_notes: i.internalNotes ?? '',
+      })),
+  }));
+  return { file, skipped: meals.length - timed.length };
+}
+
 export interface PreparedMealItem extends MealItemInput {
   /** Name of the item this replaces, matched within the same meal. */
   replacesName: string | null;
