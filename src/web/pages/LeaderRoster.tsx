@@ -29,6 +29,7 @@ import {
   useToast,
 } from '../ui';
 import { useEvent } from './EventLayout';
+import { ByWeekendRole, LeaderTable, OnDutyNow, Timetable, useNow } from './LeaderRosterViews';
 
 interface Duty {
   id: string;
@@ -69,12 +70,13 @@ function leadersOnDuty(duties: Duty[]) {
  * Each leader sees their own duties on the page their lanyard opens.
  */
 export function LeaderRoster() {
-  const { event, can } = useEvent();
+  const { event, can, base } = useEvent();
+  const now = useNow();
   const tz = event.timezone;
   const path = `/events/${event.id}`;
   const { data, error, loading, reload } = useApi<{ duties: Duty[]; people: Rosterable[] }>(`${path}/duties`);
   const [panel, setPanel] = useState<{ kind: 'duty'; duty?: Duty } | { kind: 'add'; duty: Duty } | null>(null);
-  const [view, setView] = useRemembered<'duties' | 'leaders'>(`duties:${event.id}:view`, 'duties');
+  const [view, setView] = useRemembered<'timetable' | 'duties' | 'leaders' | 'roles'>(`duties:${event.id}:view2`, 'timetable');
   const [day, setDay] = useRemembered<string>(`duties:${event.id}:day`, 'all');
   const [query, setQuery] = useState('');
   const toast = useToast();
@@ -132,7 +134,10 @@ export function LeaderRoster() {
     );
   else {
     const days = [...new Set(data.duties.map((d) => dayInZone(d.startsAt, tz)))];
+    const today = dayInZone(new Date(now).toISOString(), tz);
     const dayShown = day === 'all' || days.includes(day) ? day : 'all';
+    // The timetable shows one day at a time: the chosen one, else today, else the first.
+    const gridDay = dayShown !== 'all' ? dayShown : days.includes(today) ? today : days[0]!;
     const matches = (d: Duty) => !query.trim() || matchesSearch(query, d.title, d.location, ...d.people.map((p) => p.name));
     const shownDuties = data.duties.filter((d) => (dayShown === 'all' || dayInZone(d.startsAt, tz) === dayShown) && matches(d));
     const byDuty =
@@ -246,17 +251,37 @@ export function LeaderRoster() {
             {clashes.length === 1 ? `${clashes[0]!.name} is on two duties at once` : `${clashes.length} leaders are on two duties at once`}
           </Banner>
         )}
+        <OnDutyNow duties={data.duties} now={now} tz={tz} base={base} />
         <Toolbar sticky label="Roster view">
           <Segmented
             label="Show"
             value={view}
             onChange={setView}
             options={[
+              { value: 'timetable', label: 'Timetable' },
               { value: 'duties', label: 'By duty' },
-              { value: 'leaders', label: `By leader (${leaders.length})` },
+              { value: 'leaders', label: 'By leader' },
+              { value: 'roles', label: 'Weekend roles' },
             ]}
           />
-          {view === 'duties' && <SearchField id="duty-q" label="Search duties, places or leaders" placeholder="Search duties or leaders" value={query} onChange={setQuery} slash />}
+          {view !== 'timetable' && (
+            <SearchField
+              id="duty-q"
+              label={view === 'duties' ? 'Search duties, places or leaders' : 'Search leaders or roles'}
+              placeholder={view === 'duties' ? 'Search duties or leaders' : 'Search leaders or roles'}
+              value={query}
+              onChange={setQuery}
+              slash
+            />
+          )}
+          {view === 'timetable' && days.length > 1 && (
+            <FilterChips
+              label="Day"
+              value={gridDay}
+              onChange={setDay}
+              options={days.map((dd) => ({ value: dd, label: dd === today ? `Today, ${dayLabel(dd)}` : dayLabel(dd), count: data.duties.filter((d) => dayInZone(d.startsAt, tz) === dd).length }))}
+            />
+          )}
           {view === 'duties' && days.length > 1 && (
             <FilterChips
               label="Day"
@@ -269,7 +294,23 @@ export function LeaderRoster() {
             />
           )}
         </Toolbar>
-        {view === 'duties' ? byDuty : <ByLeader leaders={leaders} tz={tz} />}
+        {view === 'timetable' ? (
+          <Timetable
+            duties={data.duties}
+            day={gridDay}
+            tz={tz}
+            now={now}
+            base={base}
+            onAdd={editable ? (d) => setPanel({ kind: 'add', duty: d }) : undefined}
+            onEdit={editable ? (d) => setPanel({ kind: 'duty', duty: d }) : undefined}
+          />
+        ) : view === 'duties' ? (
+          byDuty
+        ) : view === 'leaders' ? (
+          <LeaderTable people={data.people} duties={data.duties} tz={tz} now={now} base={base} query={query} clashIds={new Set(clashes.map((c) => c.id))} />
+        ) : (
+          <ByWeekendRole people={data.people} duties={data.duties} now={now} base={base} query={query} />
+        )}
       </div>
     );
   }
@@ -310,32 +351,6 @@ export function LeaderRoster() {
         )}
       </Sheet>
     </>
-  );
-}
-
-/** Each leader and their duties, for checking nobody is double-booked or left out. */
-function ByLeader({ leaders, tz }: { leaders: ReturnType<typeof leadersOnDuty>; tz: string }) {
-  if (leaders.length === 0) return <p className="meta">Nobody is on a duty yet.</p>;
-  const sorted = [...leaders].sort((a, b) => Number(b.clash) - Number(a.clash) || a.name.localeCompare(b.name));
-  return (
-    <ul className="list duty-leaders">
-      {sorted.map((p) => (
-        <li key={p.id} className={p.clash ? 'row is-clash' : 'row'}>
-          <span className="row-main">
-            <span className="row-title">
-              {p.name} <span className="meta">· {plural(p.duties.length, 'duty', 'duties')}</span>
-            </span>
-            {p.duties.map((d) => (
-              <span key={d.id} className="row-meta">
-                {dayLabel(dayInZone(d.startsAt, tz))}, {timeRange(d.startsAt, d.endsAt, tz)}: {d.title}
-                {d.location ? ` · ${d.location}` : ''}
-              </span>
-            ))}
-          </span>
-          {p.clash && <Badge tone="warning">Clash</Badge>}
-        </li>
-      ))}
-    </ul>
   );
 }
 

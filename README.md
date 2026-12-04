@@ -28,8 +28,10 @@ meal scanning that keeps working with patchy signal, and close-out reports.
   lanyard link or the sign-up kiosk, within team size limits
 - Scanning for activities, meals and on-site, working offline, on personal
   phones or paired shared stations
-- Leader roster: timed duties plus a weekend role for the whole camp, shown
-  on each person's page and on their lanyard page
+- Leader roster: timed duties plus a weekend role for the whole camp. The
+  roster shows who is on duty now and next at each station, a station-by-time
+  timetable, each leader's shifts and leaders grouped by weekend role. Duties are
+  also shown on each person's page and on their lanyard page
 - Live dashboard, reconciliation, close-out, CSV exports, paper roll sheets
 - Automatic retention purges
 

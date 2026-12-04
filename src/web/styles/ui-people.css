@@ -293,6 +293,301 @@
   }
 }
 
+/* On duty now: each station, who is on it and who is next. */
+.roster-now {
+  display: grid;
+  gap: var(--space-3);
+}
+.roster-now-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+}
+.roster-now-head h2 {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-heavy);
+}
+.roster-now-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+/* On a phone the stations scroll sideways, so the timetable stays near the top. */
+@media (max-width: 639.98px) {
+  .roster-now-grid {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(15rem, 80%);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: var(--space-1);
+  }
+  .roster-station {
+    scroll-snap-align: start;
+  }
+}
+.roster-station {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--divider);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.roster-station.is-on {
+  border-color: var(--success-border);
+  box-shadow: inset 4px 0 0 var(--success-solid);
+}
+.roster-station h3 {
+  font-size: var(--text-base);
+  font-weight: var(--weight-heavy);
+}
+.roster-slot {
+  display: grid;
+  gap: var(--space-1);
+}
+.roster-slot.is-next {
+  padding-top: var(--space-2);
+  border-top: var(--border-width) solid var(--divider);
+  color: var(--ink-2);
+}
+.roster-slot-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.roster-station.is-on .roster-slot:not(.is-next) .roster-slot-label {
+  color: var(--success-fg);
+}
+.roster-live {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--success-solid);
+}
+.roster-slot-note,
+.roster-cell-note {
+  color: var(--info-fg);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+.roster-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.roster-names a {
+  color: inherit;
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+.roster-names a:hover {
+  text-decoration: underline;
+}
+.roster-nobody {
+  color: var(--warning-fg);
+  font-weight: var(--weight-bold);
+}
+
+/* Timetable: stations down the side, shift times across the top. */
+.roster-table-wrap {
+  overflow-x: auto;
+  border: var(--border-width) solid var(--divider);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.roster-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--text-md);
+}
+.roster-table th,
+.roster-table td {
+  min-width: 9.5rem;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--border-width) solid var(--divider);
+  border-left: var(--border-width) solid var(--divider);
+  text-align: left;
+  vertical-align: top;
+}
+.roster-table thead th {
+  background: var(--surface-sunken);
+  white-space: nowrap;
+}
+.roster-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.roster-table .roster-station-col {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 9rem;
+  border-left: 0;
+  background: var(--surface);
+  font-weight: var(--weight-heavy);
+}
+.roster-table thead .roster-station-col {
+  background: var(--surface-sunken);
+}
+.roster-time {
+  display: block;
+  font-weight: var(--weight-heavy);
+}
+.roster-time-end {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+.roster-now-tag {
+  display: inline-block;
+  margin-top: var(--space-1);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--success-solid);
+  color: var(--on-brand);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+.roster-table .is-now {
+  background: var(--success-bg);
+}
+.roster-table thead .is-now {
+  background: var(--success-bg);
+  box-shadow: inset 0 3px 0 var(--success-solid);
+}
+.roster-table td.is-past {
+  color: var(--ink-3);
+}
+.roster-table td.is-blank {
+  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--surface-sunken) 6px 8px);
+}
+.roster-table .roster-names {
+  flex-direction: column;
+  gap: 0.125rem;
+}
+.roster-cell {
+  display: grid;
+  gap: var(--space-1);
+}
+.roster-cell-actions {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: calc(-1 * var(--space-2));
+}
+.roster-cell-actions .btn {
+  min-height: 2rem;
+  padding-inline: var(--space-2);
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+/* With a mouse, a cell's buttons show when you point at it (or tab to them). */
+@media (hover: hover) {
+  .roster-cell-actions {
+    opacity: 0;
+    transition: opacity var(--duration) var(--ease);
+  }
+  .roster-table td:hover .roster-cell-actions,
+  .roster-cell-actions:focus-within {
+    opacity: 1;
+  }
+}
+
+/* By leader */
+.roster-leaders th[scope="row"] a {
+  color: inherit;
+  font-weight: var(--weight-bold);
+}
+.roster-leaders tr.is-clash > * {
+  background: var(--warning-bg);
+}
+.roster-leader-filter {
+  margin-bottom: var(--space-3);
+}
+.roster-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.roster-chips li {
+  padding: 0.125rem var(--space-2);
+  border: var(--border-width) solid var(--divider);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.roster-chips li.is-now {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success-fg);
+}
+.roster-chips li.is-past {
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+
+/* Weekend roles */
+.roster-roles {
+  columns: 15rem;
+  column-gap: var(--space-3);
+}
+.roster-role {
+  display: grid;
+  margin-bottom: var(--space-3);
+  break-inside: avoid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--divider);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.roster-role.is-none {
+  border-style: dashed;
+}
+.roster-role h3 {
+  font-size: var(--text-base);
+  font-weight: var(--weight-heavy);
+}
+.roster-role ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.roster-role li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+  border-top: var(--border-width) solid var(--divider);
+}
+.roster-role li a {
+  color: inherit;
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+.roster-role li a:hover {
+  text-decoration: underline;
+}
+.roster-role-side {
+  flex: none;
+}
+
 /* ---------- Roll sheet ---------- */
 .roll-page {
   gap: var(--space-4);
