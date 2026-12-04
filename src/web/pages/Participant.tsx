@@ -1081,9 +1081,9 @@ function CollectScreen({ result, onDone, onMine }: { result: CollectResult; onDo
   const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const [shown, setShown] = useState(result.fresh && !reduced ? Math.max(0, s.collected - 1) : s.collected);
   const done = useRef<HTMLButtonElement>(null);
-  // One quest: everyone at camp.
-  const quest = s.quests[0];
-  const milestone = result.fresh && (s.collected === 1 || s.collected % 10 === 0 || (quest?.done && quest.collected === quest.total));
+  // A big moment: the first, every tenth, finishing a quest (all the young people, or all the leaders), and everyone.
+  const finished = s.quests.find((q) => q.done && q.key === (result.friend.kind === 'adult' ? 'leaders' : 'youth'));
+  const milestone = result.fresh && (s.collected === 1 || s.collected % 10 === 0 || !!finished || s.collected === s.total);
 
   useEffect(() => {
     done.current?.focus();
@@ -1103,25 +1103,6 @@ function CollectScreen({ result, onDone, onMine }: { result: CollectResult; onDo
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
   }, [result.fresh, s.collected, reduced]);
-
-  if (result.leader) {
-    return (
-      <div className="pp pp-repeat" role="dialog" aria-modal="true" aria-labelledby="repeat-h">
-        <div className="pp-sheet">
-          <p className="pp-sheet-lead" id="repeat-h">
-            Leaders aren’t in the Side Quest
-          </p>
-          <button ref={done} type="button" className="pp-btn" onClick={onDone}>
-            Keep collecting
-          </button>
-          {/* Often it's the leader scanning their own lanyard on a phone a young person used before. */}
-          <button type="button" className="pp-link pp-not-friend" onClick={onMine}>
-            This is my card
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   if (!result.fresh) {
     return (
