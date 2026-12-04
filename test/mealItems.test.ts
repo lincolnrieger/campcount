@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MealItem } from '../src/shared/mealItems';
-import { dietProfile, mealSummary, participantItems, prepareMealImport } from '../src/shared/mealItems';
+import { dietProfile, mealExport, mealSummary, participantItems, prepareMealImport } from '../src/shared/mealItems';
 import { api, createEvent, createUser, grant, json, testEnv, addPeople } from './helpers';
 
 // The example from the brief (made-up products).
@@ -153,6 +153,33 @@ describe('participant conflicts', () => {
 });
 
 describe('meal items API', () => {
+  it('exports meals in the import format, and importing the export changes nothing', async () => {
+    const admin = await createUser({ platformAdmin: true });
+    const eventId = await createEvent(admin.id, { status: 'open' });
+    await testEnv.DB.prepare(`UPDATE events SET feature_meals = 1 WHERE id = ?`).bind(eventId).run();
+    const manager = await createUser();
+    await grant(manager.id, 'event_manager', eventId);
+    await api(`/events/${eventId}/meals/import`, { cookie: manager.cookie, body: { meals: sample } });
+    await api(`/events/${eventId}/meals`, { cookie: manager.cookie, body: { name: 'Snacks, no time yet' } });
+    const load = async () => ({
+      meals: (await json(await api(`/events/${eventId}/meals`, { cookie: manager.cookie }))).meals,
+      items: (await json(await api(`/events/${eventId}/meal-items`, { cookie: manager.cookie }))).items as MealItem[],
+    });
+    const before = await load();
+    const { file, skipped } = mealExport(before.meals, before.items, 'Australia/Adelaide');
+    expect(skipped).toBe(1);
+    expect(file).toHaveLength(1);
+    expect(file[0]).toMatchObject({ name: 'Saturday breakfast', day: '2026-12-05', start: '07:30', end: '08:30' });
+    expect(file[0]!.items![1]).toMatchObject({ replaces: 'Drakes white bread rolls 6pk', is_alternative: true, alternative_for: ['gluten free'] });
+
+    const res = await json(await api(`/events/${eventId}/meals/import`, { cookie: manager.cookie, body: { meals: file, mode: 'replace' } }));
+    expect(res).toMatchObject({ ok: true, meals: [{ action: 'replace', items: 1, alternatives: 1 }] });
+    const after = await load();
+    const strip = (list: MealItem[]) => list.map(({ id: _i, replacesItemId, ...rest }) => ({ ...rest, replaces: list.find((x) => x.id === replacesItemId)?.name ?? null }));
+    expect(strip(after.items)).toEqual(strip(before.items));
+    expect(after.meals).toEqual(before.meals);
+  });
+
   it('imports the sample, links alternatives, replaces on re-import, and hides staff notes from participants', async () => {
     const admin = await createUser({ platformAdmin: true });
     const eventId = await createEvent(admin.id, { status: 'open' });

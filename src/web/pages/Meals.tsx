@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { MealItem } from '../../shared/mealItems';
-import { mealSummary } from '../../shared/mealItems';
+import { mealExport, mealSummary } from '../../shared/mealItems';
 import { MealItemsPanel } from './MealItemsPanel';
 import type { FormEvent } from 'react';
 import { ApiFailure, api } from '../api';
@@ -86,6 +86,25 @@ export function Meals() {
     }
   }
 
+  /** Download every meal and its items as the JSON the import reads, to edit and import again. */
+  function exportMeals() {
+    const { file, skipped } = mealExport(data?.meals ?? [], allItems, tz);
+    const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${event.name.replace(/[^\w-]+/g, '-')}-meals.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    const n = `${file.length} ${file.length === 1 ? 'meal' : 'meals'}`;
+    toast(
+      skipped
+        ? `Exported ${n}. ${skipped} without a time ${skipped === 1 ? 'was' : 'were'} left out: give ${skipped === 1 ? 'it' : 'them'} a time to include ${skipped === 1 ? 'it' : 'them'}.`
+        : `Exported ${n}. Edit the file, then use Import meals (JSON) with “Replace details and items”.`,
+    );
+  }
+
   if (loading && !data)
     return (
       <Loading what="meals">
@@ -134,7 +153,8 @@ export function Meals() {
             ? [
                 { label: 'Add a single meal', onSelect: () => setSheet('one') },
                 { label: 'Import meals (JSON)', onSelect: () => setImporting(true) },
-              ]
+                meals.length > 0 && { label: 'Export meals (JSON)', onSelect: exportMeals },
+              ].filter(Boolean)
             : undefined
         }
       />
