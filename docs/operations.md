@@ -144,8 +144,10 @@ Side Quest). Don't announce it: kids find it.
   camera, they **collect** that person: a full-screen "Splash!" with how
   many friends they've collected, out of how many at camp, and their place
   on the Side Quest table. Scanning someone twice shows "Bah bahhhh!".
-- Their page then shows the Side Quest: how many of the other campers
-  they've collected, and a short table (top three, plus the people either side of them, first names only).
+- Leaders are in it too: campers can collect leaders' lanyards as well as
+  each other's. Leaders don't collect, and their own pages have no game.
+- Their page then shows the Side Quest: how many people they've collected,
+  split into young people and leaders, and a short table (top three, plus the people either side of them, first names only).
 - Staff see the full leaderboard, with full names, under Reports, for prizes.
 - The kiosk and typed codes never collect. A parent's phone with siblings:
   tap "This is my card, not a friend's" to switch whose phone it is.

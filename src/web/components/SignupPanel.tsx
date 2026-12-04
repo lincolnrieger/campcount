@@ -70,8 +70,6 @@ export interface SideQuestStanding {
 
 export interface CollectResult {
   fresh: boolean;
-  /** A leader's lanyard: leaders aren't in the game. */
-  leader?: boolean;
   friend: { firstName: string; kind?: 'youth' | 'adult'; levelWord: string; levelColour?: string };
   owner: { firstName: string };
   standing: SideQuestStanding;

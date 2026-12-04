@@ -416,22 +416,18 @@ publicSignupRoutes.post('/identify', async (c) => {
   const mine = me && me.registrationId === person.registrationId;
   const someoneElse = me && !mine && (await meIsValid(c.env.DB, me, person.event.id));
 
-  // The game is for young people: only youth collect, and only youth can be collected.
+  // Young people collect; they can collect each other and leaders. Leaders don't collect.
   const owner = someoneElse && person.event.feature_side_quest === 1 ? await personFor(c, me).catch(() => null) : null;
   if (owner && owner.kind === 'youth') {
-    const fresh = person.kind === 'youth' && (await collect(c.env.DB, person.event.id, me!.registrationId, person.registrationId));
-    {
-      return c.json({
-        collect: {
-          fresh,
-          // A leader's lanyard: not part of the game.
-          ...(person.kind !== 'youth' ? { leader: true } : {}),
-          friend: { firstName: person.firstName, kind: person.kind, levelWord: styleOf(person).word, levelColour: styleOf(person).bg },
-          owner: { firstName: owner.firstName },
-          standing: await standing(c.env.DB, person.event.id, owner.registrationId),
-        },
-      });
-    }
+    const fresh = await collect(c.env.DB, person.event.id, me!.registrationId, person.registrationId);
+    return c.json({
+      collect: {
+        fresh,
+        friend: { firstName: person.firstName, kind: person.kind, levelWord: styleOf(person).word, levelColour: styleOf(person).bg },
+        owner: { firstName: owner.firstName },
+        standing: await standing(c.env.DB, person.event.id, owner.registrationId),
+      },
+    });
   }
   // Without the game, a phone that's someone else's just shows this card's page, as before.
   if (!someoneElse) await writeMe(c, scanned, person.event.ends_on);
