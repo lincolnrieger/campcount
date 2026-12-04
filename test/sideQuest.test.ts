@@ -122,7 +122,7 @@ describe('Side Quest', () => {
     expect((await ava.open(c.token('Ava'))).body.person.firstName).toBe('Ava');
   });
 
-  it('collects from the Scan tab, and never shows or hands over a card there', async () => {
+  it('collects from the scanner on the Quest tab, and never shows or hands over a card there', async () => {
     const c = await camp();
     const ava = phone();
     await ava.open(c.token('Ava'));

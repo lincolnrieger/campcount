@@ -363,7 +363,7 @@ publicSignupRoutes.get('/event/:code', async (c) => {
 
 const identifySchema = z.union([
   // A lanyard link opened on a phone (or the kiosk camera, with the screen's code).
-  // scan: from the Scan tab on someone's own page. It only ever collects: never shows or hands over the card's page.
+  // scan: from the scanner on the Quest tab of someone's own page. It only ever collects: never shows or hands over the card's page.
   z.strictObject({ token: z.string().regex(/^[A-Za-z0-9_-]{22}$/), code: z.string().max(64).optional(), scan: z.literal(true).optional() }),
   z.strictObject({ shortCode: z.string().trim().max(24), code: z.string().max(64) }),
 ]);

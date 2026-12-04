@@ -146,12 +146,12 @@ Side Quest). Don't announce it: kids find it.
   on the Side Quest table. Scanning someone twice shows "Bah bahhhh!".
 - Leaders play too: campers and leaders collect each other the same way
   (a leader opens their own lanyard QR on their phone, then scans others).
-- Everyone's page has a **Quest** tab: how many people they've collected,
-  split into young people and leaders, their place ("You're 4th of 12
-  players"), and the top three (first names only), plus their own row.
-- Everyone's page also has a **Scan** tab: the page's own camera, for
-  collecting friends without leaving the page. It only ever collects: it
-  never opens the scanned person's page or makes the phone theirs.
+- Everyone's page has a **Quest** tab. At the top is a scanner (the page's
+  own camera) for collecting friends without leaving the page; it only ever
+  collects, never opens the scanned person's page or makes the phone
+  theirs. Below it: how many people they've collected, split into young
+  people and leaders, their place ("You're 4th of 12 players"), and the
+  top three (first names only), plus their own row.
 - Staff see the full leaderboard, with full names, under Reports, for prizes.
 - The kiosk and typed codes never collect. Once a phone belongs to someone
   it can't be switched to another card (people were claiming friends'

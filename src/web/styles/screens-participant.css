@@ -1398,13 +1398,13 @@ html:has(.pp) {
   grid-template-columns: 1fr 7rem;
 }
 
-/* ---------- Scan tab: collecting friends with this page's own camera ---------- */
+/* ---------- Quest tab scanner: collecting friends with this page's own camera ---------- */
 .pp-scan-view {
   position: relative;
   display: grid;
   place-items: center;
   overflow: hidden;
-  aspect-ratio: 1;
+  aspect-ratio: 4 / 3;
   width: 100%;
   max-width: 26rem;
   margin: 0 auto;

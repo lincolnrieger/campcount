@@ -23,7 +23,7 @@ import { SignupStatus, usePerson } from './Signup';
  * one screen most people at camp ever see, so it has its own, brighter look
  * (the camp pass): a small pass at the top, then one tab at a time
  * (My day, Book, Teams, Food, Songs while the camp takes requests, and the
- * Side Quest and its Scan tab when the camp plays it).
+ * Side Quest, with its scanner, when the camp plays it).
  *
  * If the camp plays the Side Quest and this phone already belongs to someone
  * else, opening a card collects that person instead (see CollectScreen).
@@ -291,7 +291,7 @@ const ordinal = (n: number) => {
 // ---------------------------------------------------------------- the page
 
 type Actions = ReturnType<typeof usePerson>;
-export type Tab = 'roster' | 'day' | 'book' | 'teams' | 'food' | 'songs' | 'quest' | 'scan';
+export type Tab = 'roster' | 'day' | 'book' | 'teams' | 'food' | 'songs' | 'quest';
 
 /**
  * One tab at a time, picked from the bar at the bottom, so nothing is a
@@ -326,7 +326,6 @@ function Page({ view, busy, actions, initialTab, onNotMe }: { view: SignupView; 
     ...(meals.length ? [{ id: 'food' as const, label: 'Food', icon: 'meal' as const }] : []),
     // Only while the camp is taking requests (switched on and off by the event team).
     ...(view.songRequests ? [{ id: 'songs' as const, label: 'Songs', icon: 'music' as const }] : []),
-    ...(quest ? [{ id: 'scan' as const, label: 'Scan', icon: 'scan' as const }] : []),
     ...(quest ? [{ id: 'quest' as const, label: 'Quest', icon: 'star' as const }] : []),
   ];
   const [tab, setTabState] = useState<Tab>(() => {
@@ -368,8 +367,13 @@ function Page({ view, busy, actions, initialTab, onNotMe }: { view: SignupView; 
         )}
         {current === 'food' && <Food meals={meals} tz={tz} pass={view.pass} />}
         {current === 'songs' && view.songRequests && <Songs mine={view.songRequests.mine} busy={busy} onRequest={actions.requestSong} onRemove={actions.removeSong} />}
-        {current === 'quest' && quest && <QuestCard quest={quest} />}
-        {current === 'scan' && quest && <ScanFriends onCollected={async () => actions.setView(await api<SignupView>('/public/signup/me', { body: {} }))} />}
+        {/* One tab for the game: scan friends at the top, the standings below. */}
+        {current === 'quest' && quest && (
+          <>
+            <ScanFriends onCollected={async () => actions.setView(await api<SignupView>('/public/signup/me', { body: {} }))} />
+            <QuestCard quest={quest} />
+          </>
+        )}
         {current === null && (
           <section className="pp-section">
             <p className="pp-muted">Nothing to show here yet. Check back closer to camp.</p>
@@ -1169,7 +1173,7 @@ function CollectScreen({ result, onDone }: { result: CollectResult; onDone: () =
 }
 
 /**
- * The Scan tab: collect friends with this page's own camera, without leaving
+ * The scanner at the top of the Quest tab: collect friends with this page's own camera, without leaving
  * it. The server only ever collects from here (it never opens or hands over
  * the scanned card's page), so a friend's card can't be taken as your own.
  */
