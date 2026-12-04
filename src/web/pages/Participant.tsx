@@ -340,7 +340,7 @@ function Page({ view, busy, actions, initialTab, onNotMe }: { view: SignupView; 
       <div className="pp-panel">
         {current === 'roster' && <Roster duties={duties} weekendRole={weekendRole} now={now} tz={tz} />}
         {current === 'day' && (
-          <MyDay items={programme} mine={mine} now={now} tz={tz} onBook={canBook && view.open && view.sessions.length > 0 ? () => setTab('book') : undefined} />
+          <MyDay items={programme} dropIns={view.dropIns ?? []} mine={mine} now={now} tz={tz} onBook={canBook && view.open && view.sessions.length > 0 ? () => setTab('book') : undefined} />
         )}
         {current === 'book' && <Book view={view} busy={busy} onBook={actions.book} onCancel={actions.cancel} />}
         {current === 'teams' && (
@@ -504,7 +504,21 @@ function nowNext(timed: ProgrammeItem[], now: number): { item: ProgrammeItem; la
  * on now (or next) is marked. Rows are information only, so they don't look
  * tappable.
  */
-function MyDay({ items, mine, now, tz, onBook }: { items: ProgrammeItem[]; mine: Set<string>; now: number; tz: string; onBook?: () => void }) {
+function MyDay({
+  items,
+  dropIns,
+  mine,
+  now,
+  tz,
+  onBook,
+}: {
+  items: ProgrammeItem[];
+  dropIns: DropIn[];
+  mine: Set<string>;
+  now: number;
+  tz: string;
+  onBook?: () => void;
+}) {
   const timed = items.filter((i) => i.startsAt).sort((a, b) => startOf(a) - startOf(b));
   const days = [...new Set(timed.map((i) => dayInZone(i.startsAt!, tz)))];
   const today = todayInZone(tz);
@@ -524,7 +538,7 @@ function MyDay({ items, mine, now, tz, onBook }: { items: ProgrammeItem[]; mine:
       )}
       {days.length > 1 && <DayChips days={days} value={day} today={today} onChange={setDay} />}
       {timed.length === 0 ? (
-        <p className="pp-muted">The programme hasn’t been added yet. Check back closer to camp.</p>
+        dropIns.length === 0 && <p className="pp-muted">The programme hasn’t been added yet. Check back closer to camp.</p>
       ) : (
         <ol key={day} className="pp-timeline pp-swap">
           {list.map((it, i) => {
@@ -564,7 +578,35 @@ function MyDay({ items, mine, now, tz, onBook }: { items: ProgrammeItem[]; mine:
           })}
         </ol>
       )}
+      <DropIns list={dropIns} />
     </section>
+  );
+}
+
+type DropIn = NonNullable<SignupView['dropIns']>[number];
+
+/** Activities with no set time and no booking: anyone can just turn up. */
+function DropIns({ list }: { list: DropIn[] }) {
+  if (list.length === 0) return null;
+  return (
+    <div className="pp-dropins">
+      <h3 className="pp-subhead">Any time, no booking needed</h3>
+      <p className="pp-muted">Just turn up whenever you like.</p>
+      <ul className="pp-rows">
+        {list.map((a, i) => (
+          <li key={i} className="pp-row">
+            <span className="pp-row-time pp-num">Any</span>
+            <span className="pp-row-main">
+              <strong>{a.name}</strong>
+              {a.location && <span>{a.location}</span>}
+            </span>
+            <span className="pp-row-action">
+              <span className="pp-state is-dropin">Just turn up</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -681,7 +723,8 @@ function Book({ view, busy, onBook, onCancel }: { view: SignupView; busy: boolea
       ),
   ];
   const dayOf = (s: { startsAt: string | null }) => (s.startsAt ? dayInZone(s.startsAt, tz) : 'any');
-  const days = [...new Set(rows.map(dayOf))].sort((a, b) => (a === 'any' ? 1 : b === 'any' ? -1 : a.localeCompare(b)));
+  const drop = (view.dropIns ?? []).filter((d) => !rows.some((r) => !r.startsAt && r.name === d.name));
+  const days = [...new Set([...rows.map(dayOf), ...(drop.length ? ['any'] : [])])].sort((a, b) => (a === 'any' ? 1 : b === 'any' ? -1 : a.localeCompare(b)));
   const today = todayInZone(tz);
   const [day, setDay] = useState(() => (days.includes(today) ? today : (days.find((d) => d !== 'any' && d > today) ?? days[0] ?? 'any')));
   const clashWith = (s: SignupSession) => {
@@ -698,7 +741,7 @@ function Book({ view, busy, onBook, onCancel }: { view: SignupView; busy: boolea
       {view.bookings.length > 0 && <MyBookings view={view} />}
       {days.length > 1 && <DayChips days={days} value={day} today={today} onChange={setDay} labels={{ any: 'Any time' }} />}
       {list.length === 0 ? (
-        <p className="pp-muted">Nothing to book on this day.</p>
+        !(day === 'any' && drop.length) && <p className="pp-muted">Nothing to book on this day.</p>
       ) : (
         <ul className="pp-rows">
           {list.map((s) => {
@@ -761,6 +804,7 @@ function Book({ view, busy, onBook, onCancel }: { view: SignupView; busy: boolea
           })}
         </ul>
       )}
+      {day === 'any' && <DropIns list={drop} />}
     </section>
   );
 }

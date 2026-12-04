@@ -22,6 +22,8 @@ export interface SignupView {
   duties?: { title: string; location: string; notes: string; startsAt: string; endsAt: string | null; with: string }[];
   /** Their role for the whole camp, like Catering. */
   weekendRole?: string;
+  /** Activities with no set time and no booking: people just turn up. */
+  dropIns?: { name: string; location: string }[];
   person: { name: string; firstName?: string; lastName?: string; kind?: 'youth' | 'adult'; levelWord?: string; levelColour?: string };
   /** Different activities they've been checked in to. */
   activitiesDone?: number;
