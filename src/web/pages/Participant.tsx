@@ -11,6 +11,8 @@ import type { LinkFeature } from '../../shared/participantLinks';
 import type { CollectResult, ProgrammeItem, SideQuestStanding, SignupSession, SignupView, SongRequest } from '../components/SignupPanel';
 import { TeamsPanel } from '../components/TeamsPanel';
 import { loadFont } from '../lanyards/fonts';
+import { createDetector } from '../scan/decoder';
+import { parseCredentialPayload } from '../../shared/credentials';
 import { useTitle } from '../shell';
 import { Icon, formatDateRange } from '../ui';
 import type { IconName } from '../ui/Icon';
@@ -21,7 +23,7 @@ import { SignupStatus, usePerson } from './Signup';
  * one screen most people at camp ever see, so it has its own, brighter look
  * (the camp pass): a small pass at the top, then one tab at a time
  * (My day, Book, Teams, Food, Songs while the camp takes requests, and the
- * Side Quest once found).
+ * Side Quest, with its scanner, when the camp plays it).
  *
  * If the camp plays the Side Quest and this phone already belongs to someone
  * else, opening a card collects that person instead (see CollectScreen).
@@ -68,10 +70,10 @@ export function Participant() {
   }, [setView, showSaved]);
 
   const open = useCallback(
-    async (claim = false) => {
+    async () => {
       setState('loading');
       try {
-        const res = await identifyOnce(token, claim);
+        const res = await identifyOnce(token);
         if ('collect' in res) {
           setCollected(res.collect);
           setState('collect');
@@ -112,7 +114,7 @@ export function Participant() {
         <Page view={saved.view} busy actions={person} />
       </Shell>
     );
-  if (state === 'collect' && collected) return <CollectScreen result={collected} onDone={() => void showMine()} onMine={() => void open(true)} />;
+  if (state === 'collect' && collected) return <CollectScreen result={collected} onDone={() => void showMine()} />;
   if (state === 'inactive' || state === 'nocard')
     return (
       <Shell>
@@ -243,11 +245,11 @@ export function ParticipantPage({
  * a second request would turn "You collected Mia!" into "Already collected".
  */
 const opening = new Map<string, Promise<SignupView | { collect: CollectResult }>>();
-function identifyOnce(token: string, claim: boolean) {
-  const k = `${token}:${claim}`;
+function identifyOnce(token: string) {
+  const k = token;
   let p = opening.get(k);
   if (!p) {
-    p = api<SignupView | { collect: CollectResult }>('/public/signup/identify', { body: claim ? { token, claim: true } : { token } });
+    p = api<SignupView | { collect: CollectResult }>('/public/signup/identify', { body: { token } });
     opening.set(k, p);
     // Forget it shortly after, so opening the same card again later asks the server again.
     void p.finally(() => setTimeout(() => opening.delete(k), 2000));
@@ -309,7 +311,8 @@ function Page({ view, busy, actions, initialTab, onNotMe }: { view: SignupView; 
   // A link for everyone can switch parts off (the server leaves their data out too).
   const has = (f: LinkFeature) => !view.features || view.features.includes(f);
   const canBook = has('book') && !isAdult && (view.sessions.length > 0 || view.bookings.length > 0);
-  const quest = view.sideQuest && view.sideQuest.collected > 0 ? view.sideQuest : null;
+  // Everyone at a camp playing the Side Quest sees it, and can scan friends from here.
+  const quest = view.sideQuest ?? null;
 
   const duties = view.duties ?? [];
   const weekendRole = view.weekendRole ?? '';
@@ -364,7 +367,13 @@ function Page({ view, busy, actions, initialTab, onNotMe }: { view: SignupView; 
         )}
         {current === 'food' && <Food meals={meals} tz={tz} pass={view.pass} />}
         {current === 'songs' && view.songRequests && <Songs mine={view.songRequests.mine} busy={busy} onRequest={actions.requestSong} onRemove={actions.removeSong} />}
-        {current === 'quest' && quest && <QuestCard quest={quest} />}
+        {/* One tab for the game: scan friends at the top, the standings below. */}
+        {current === 'quest' && quest && (
+          <>
+            <ScanFriends onCollected={async () => actions.setView(await api<SignupView>('/public/signup/me', { body: {} }))} />
+            <QuestCard quest={quest} />
+          </>
+        )}
         {current === null && (
           <section className="pp-section">
             <p className="pp-muted">Nothing to show here yet. Check back closer to camp.</p>
@@ -1023,10 +1032,23 @@ function QuestCard({ quest }: { quest: SideQuestStanding }) {
         <span className="pp-num">{quest.collected}</span>
         <span>of {quest.total}</span>
       </p>
+      <p className="pp-quest-hint">{placeLine(quest)}</p>
       <QuestList quests={quest.quests} />
-      {quest.board.length > 1 && <Board board={quest.board} />}
+      {quest.board.length > 0 && (
+        <>
+          <h3 className="pp-quest-sub">Top three</h3>
+          <Board board={quest.board} />
+        </>
+      )}
     </section>
   );
+}
+
+/** "You're 4th of 12 players", or how to get on the board. */
+function placeLine(quest: SideQuestStanding): string {
+  if (quest.rank === null) return 'Scan a friend’s lanyard to get on the board.';
+  const tied = quest.board.filter((b) => b.place === quest.rank).length > 1;
+  return `You’re ${tied ? 'joint ' : ''}${ordinal(quest.rank)} of ${quest.players} player${quest.players === 1 ? '' : 's'}.`;
 }
 
 function QuestList({ quests, highlight }: { quests: SideQuestStanding['quests']; highlight?: string }) {
@@ -1060,9 +1082,9 @@ function QuestList({ quests, highlight }: { quests: SideQuestStanding['quests'];
 
 function Board({ board }: { board: SideQuestStanding['board'] }) {
   return (
-    <ol className="pp-board" aria-label="Side Quest table">
+    <ol className="pp-board" aria-label="Side Quest table: the top three, and you">
       {board.map((b, i) => (
-        <li key={i} className={b.isYou ? 'is-you' : undefined}>
+        <li key={i} className={[b.isYou && 'is-you', i === 3 && 'is-below'].filter(Boolean).join(' ') || undefined}>
           <span className="pp-board-place pp-num">{ordinal(b.place)}</span>
           <span className="pp-board-name">{b.isYou ? `${b.name} (you)` : b.name}</span>
           <span className="pp-board-n pp-num">{b.collected}</span>
@@ -1076,7 +1098,7 @@ function Board({ board }: { board: SideQuestStanding['board'] }) {
  * The moment of collecting someone: a full-screen splash with the count
  * rising to the new total. A repeat gets a softer, comic sheet instead.
  */
-function CollectScreen({ result, onDone, onMine }: { result: CollectResult; onDone: () => void; onMine: () => void }) {
+function CollectScreen({ result, onDone }: { result: CollectResult; onDone: () => void }) {
   const s = result.standing;
   const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const [shown, setShown] = useState(result.fresh && !reduced ? Math.max(0, s.collected - 1) : s.collected);
@@ -1112,11 +1134,9 @@ function CollectScreen({ result, onDone, onMine }: { result: CollectResult; onDo
             Bah bahhhh!
           </p>
           <p className="pp-sheet-lead">You’ve already collected {result.friend.firstName}.</p>
+          <p>{placeLine(s)}</p>
           <button ref={done} type="button" className="pp-btn" onClick={onDone}>
             Keep collecting
-          </button>
-          <button type="button" className="pp-link pp-not-friend" onClick={onMine}>
-            This is my card, not a friend’s
           </button>
         </div>
       </div>
@@ -1142,13 +1162,148 @@ function CollectScreen({ result, onDone, onMine }: { result: CollectResult; onDo
           <span className="pp-num">{shown}</span>
           <span>of {s.total}</span>
         </p>
+        {s.rank !== null && <p className="pp-collect-rank">{placeLine(s)}</p>}
+        {s.board.length > 0 && <Board board={s.board} />}
         <button ref={done} type="button" className="pp-btn pp-btn-sun" onClick={onDone}>
           Keep collecting
         </button>
-        <button type="button" className="pp-link pp-link-light" onClick={onMine}>
-          This is my card, not a friend’s
-        </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * The scanner at the top of the Quest tab: collect friends with this page's own camera, without leaving
+ * it. The server only ever collects from here (it never opens or hands over
+ * the scanned card's page), so a friend's card can't be taken as your own.
+ */
+function ScanFriends({ onCollected }: { onCollected: () => Promise<void> }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const [camera, setCamera] = useState<'off' | 'starting' | 'on' | 'denied' | 'unavailable'>('off');
+  const [result, setResult] = useState<CollectResult | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const handling = useRef(false);
+  const last = useRef<{ value: string; at: number } | null>(null);
+
+  const stop = useCallback(() => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    setCamera('off');
+  }, []);
+
+  const start = useCallback(async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCamera('unavailable');
+      return;
+    }
+    setCamera('starting');
+    setMessage(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      streamRef.current = stream;
+      const video = videoRef.current!;
+      video.srcObject = stream;
+      await video.play();
+      setCamera('on');
+    } catch (err) {
+      setCamera(err instanceof DOMException && err.name === 'NotAllowedError' ? 'denied' : 'unavailable');
+    }
+  }, []);
+
+  // Turn the camera off when leaving the tab.
+  useEffect(() => stop, [stop]);
+  // Start straight away when the camera is already allowed.
+  useEffect(() => {
+    navigator.permissions
+      ?.query({ name: 'camera' as PermissionName })
+      .then((p) => {
+        if (p.state === 'granted') void start();
+      })
+      .catch(() => undefined);
+  }, [start]);
+
+  const handle = useCallback(async (value: string) => {
+    const token = parseCredentialPayload(value);
+    if (!token) {
+      setMessage('That QR code isn’t a camp lanyard.');
+      return;
+    }
+    try {
+      const res = await api<{ collect: CollectResult }>('/public/signup/identify', { body: { token, scan: true } });
+      if (res.collect.fresh && navigator.vibrate) navigator.vibrate(40);
+      setMessage(null);
+      setResult(res.collect);
+    } catch (err) {
+      setMessage(err instanceof ApiFailure && err.status === 0 ? 'No signal. Try again when you’re back online.' : err instanceof Error ? err.message : 'That didn’t work. Try again.');
+    }
+  }, []);
+
+  // Look for a code a few times a second while the camera runs and nothing is on screen.
+  useEffect(() => {
+    if (camera !== 'on' || result) return;
+    let cancelled = false;
+    let detect: ((v: HTMLVideoElement) => Promise<string | null>) | null = null;
+    void createDetector().then((d) => (detect = d));
+    const timer = setInterval(async () => {
+      if (cancelled || handling.current || !detect || !videoRef.current) return;
+      handling.current = true;
+      try {
+        const value = await detect(videoRef.current);
+        const now = Date.now();
+        // The same code held in front of the camera counts once.
+        if (value && !(last.current?.value === value && now - last.current.at < 4000)) {
+          last.current = { value, at: now };
+          await handle(value);
+        } else if (value) last.current = { value, at: now };
+      } catch {
+        // Ignore frame errors.
+      } finally {
+        handling.current = false;
+      }
+    }, 200);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [camera, result, handle]);
+
+  return (
+    <section className="pp-section pp-scan" aria-labelledby="scan-h">
+      <h2 id="scan-h">Scan a friend</h2>
+      <p className="pp-muted">Point the camera at someone’s lanyard QR code to collect them.</p>
+      <div className={camera === 'on' ? 'pp-scan-view is-on' : 'pp-scan-view'}>
+        <video ref={videoRef} playsInline muted aria-label="Camera" />
+        {camera === 'on' && <span className="pp-scan-guide" aria-hidden="true" />}
+        {camera !== 'on' && (
+          <div className="pp-scan-off">
+            {camera === 'denied' ? (
+              <p>Camera access is blocked. Allow the camera for this site in your browser settings, then try again.</p>
+            ) : camera === 'unavailable' ? (
+              <p>This phone’s camera can’t be used here. Use the camera app to scan your friend’s lanyard instead.</p>
+            ) : null}
+            <button type="button" className="pp-btn" disabled={camera === 'starting'} onClick={() => void start()}>
+              <Icon name="scan" size={20} />
+              {camera === 'starting' ? 'Starting camera…' : 'Start scanning'}
+            </button>
+          </div>
+        )}
+      </div>
+      {message && (
+        <p className="pp-scan-msg" role="status">
+          <Icon name="warning" size={18} />
+          {message}
+        </p>
+      )}
+      {result && (
+        <CollectScreen
+          result={result}
+          onDone={() => {
+            setResult(null);
+            void onCollected().catch(() => undefined);
+          }}
+        />
+      )}
+    </section>
   );
 }
