@@ -83,6 +83,7 @@ export function eventSections(event: EventSummary, onSite = false): NavSection[]
     acts && can('activities.manage') && { to: 'teams', label: 'Teams' },
     event.features.meals && can('meals.manage') && { to: 'meals', label: 'Meals' },
     acts && can('activities.manage') && { to: 'activities/import', label: 'Import programme' },
+    can('activities.manage') && { to: 'songs', label: 'Song requests' },
   ]);
   const links = pages([
     can('activities.manage') && { to: 'people/share', label: 'For everyone' },

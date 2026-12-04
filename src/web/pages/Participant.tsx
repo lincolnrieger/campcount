@@ -8,7 +8,7 @@ import { loadSnapshot, saveSnapshot } from '../offline/db';
 import type { ParticipantItem } from '../../shared/mealItems';
 import { MEAL_CATEGORIES } from '../../shared/mealItems';
 import type { LinkFeature } from '../../shared/participantLinks';
-import type { CollectResult, ProgrammeItem, SideQuestStanding, SignupSession, SignupView } from '../components/SignupPanel';
+import type { CollectResult, ProgrammeItem, SideQuestStanding, SignupSession, SignupView, SongRequest } from '../components/SignupPanel';
 import { TeamsPanel } from '../components/TeamsPanel';
 import { loadFont } from '../lanyards/fonts';
 import { useTitle } from '../shell';
@@ -20,7 +20,8 @@ import { SignupStatus, usePerson } from './Signup';
  * A camper's own page: the QR on their lanyard, opened on a phone. It's the
  * one screen most people at camp ever see, so it has its own, brighter look
  * (the camp pass): a small pass at the top, then one tab at a time
- * (My day, Book, Teams, Food, and the Side Quest once found).
+ * (My day, Book, Teams, Food, Songs while the camp takes requests, and the
+ * Side Quest once found).
  *
  * If the camp plays the Side Quest and this phone already belongs to someone
  * else, opening a card collects that person instead (see CollectScreen).
@@ -288,7 +289,7 @@ const ordinal = (n: number) => {
 // ---------------------------------------------------------------- the page
 
 type Actions = ReturnType<typeof usePerson>;
-export type Tab = 'roster' | 'day' | 'book' | 'teams' | 'food' | 'quest';
+export type Tab = 'roster' | 'day' | 'book' | 'teams' | 'food' | 'songs' | 'quest';
 
 /**
  * One tab at a time, picked from the bar at the bottom, so nothing is a
@@ -320,6 +321,8 @@ function Page({ view, busy, actions, initialTab, onNotMe }: { view: SignupView; 
     ...(canBook ? [{ id: 'book' as const, label: 'Book', icon: 'ticket' as const }] : []),
     ...(teamEvents.length ? [{ id: 'teams' as const, label: 'Teams', icon: 'team' as const }] : []),
     ...(meals.length ? [{ id: 'food' as const, label: 'Food', icon: 'meal' as const }] : []),
+    // Only while the camp is taking requests (switched on and off by the event team).
+    ...(view.songRequests ? [{ id: 'songs' as const, label: 'Songs', icon: 'music' as const }] : []),
     ...(quest ? [{ id: 'quest' as const, label: 'Quest', icon: 'star' as const }] : []),
   ];
   const [tab, setTabState] = useState<Tab>(() => {
@@ -360,6 +363,7 @@ function Page({ view, busy, actions, initialTab, onNotMe }: { view: SignupView; 
           </section>
         )}
         {current === 'food' && <Food meals={meals} tz={tz} pass={view.pass} />}
+        {current === 'songs' && view.songRequests && <Songs mine={view.songRequests.mine} busy={busy} onRequest={actions.requestSong} onRemove={actions.removeSong} />}
         {current === 'quest' && quest && <QuestCard quest={quest} />}
         {current === null && (
           <section className="pp-section">
@@ -379,6 +383,79 @@ function Page({ view, busy, actions, initialTab, onNotMe }: { view: SignupView; 
         </nav>
       )}
     </>
+  );
+}
+
+/** Ask for a song, and see the ones you've asked for (and whether they've been played). */
+function Songs({
+  mine,
+  busy,
+  onRequest,
+  onRemove,
+}: {
+  mine: SongRequest[];
+  busy: boolean;
+  onRequest: (title: string, artist: string) => Promise<boolean>;
+  onRemove: (id: string) => void;
+}) {
+  const [title, setTitle] = useState('');
+  const [artist, setArtist] = useState('');
+  return (
+    <section className="pp-section" aria-labelledby="songs-h">
+      <h2 id="songs-h">Request a song</h2>
+      <form
+        className="pp-song-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const t = title.trim();
+          if (!t || busy) return;
+          void onRequest(t, artist.trim()).then((ok) => {
+            if (!ok) return;
+            setTitle('');
+            setArtist('');
+          });
+        }}
+      >
+        <label className="pp-field">
+          <span>Song</span>
+          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} autoComplete="off" required />
+        </label>
+        <label className="pp-field">
+          <span>
+            Artist <span className="pp-muted">(optional)</span>
+          </span>
+          <input className="input" value={artist} onChange={(e) => setArtist(e.target.value)} maxLength={100} autoComplete="off" />
+        </label>
+        <button type="submit" className="pp-btn" disabled={busy || !title.trim()}>
+          Send request
+        </button>
+      </form>
+      {mine.length > 0 && (
+        <>
+          <h3 className="pp-subhead">Your requests</h3>
+          <ul className="pp-rows">
+            {mine.map((s) => (
+              <li key={s.id} className={s.played ? 'pp-row pp-song is-booked' : 'pp-row pp-song'}>
+                <span className="pp-row-main">
+                  <strong>{s.title}</strong>
+                  {s.artist && <span>{s.artist}</span>}
+                </span>
+                {s.played ? (
+                  <span className="pp-state is-booked">
+                    <Icon name="check" size={18} />
+                    Played
+                  </span>
+                ) : (
+                  <button type="button" className="pp-state is-off" disabled={busy} onClick={() => onRemove(s.id)} aria-label={`Take ${s.title} off`}>
+                    Take off
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }
 

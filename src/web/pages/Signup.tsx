@@ -76,6 +76,7 @@ export function usePerson(onError: (text: string) => void, onSignedOut?: () => v
       try {
         setView(await api<SignupView>(path, { body }));
         if (ok) setDone(ok);
+        return true;
       } catch (err) {
         onError(message(err));
         // A typed-number page times out: back to typing the number.
@@ -83,6 +84,7 @@ export function usePerson(onError: (text: string) => void, onSignedOut?: () => v
           setView(null);
           onSignedOut();
         }
+        return false;
       } finally {
         setBusy(false);
       }
@@ -102,6 +104,9 @@ export function usePerson(onError: (text: string) => void, onSignedOut?: () => v
     joinTeam: (teamId: string, name: string) => view && void call('/public/signup/team/join', { pass: view.pass, teamId }, `You joined ${name}.`),
     joinTeamWithCode: (activityId: string, code: string) => view && void call('/public/signup/team/join-code', { pass: view.pass, activityId, code }, 'You joined the team.'),
     leaveTeam: (teamId: string) => view && void call('/public/signup/team/leave', { pass: view.pass, teamId }, 'You left the team.'),
+    /** Resolves true once the request is in (so the form can clear). */
+    requestSong: async (title: string, artist: string) => (view ? call('/public/signup/song', { pass: view.pass, title, artist }, `Requested: ${title}`) : false),
+    removeSong: (id: string) => view && void call('/public/signup/song/remove', { pass: view.pass, id }, 'Request taken off.'),
   };
 }
 
