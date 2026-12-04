@@ -29,7 +29,8 @@ meal scanning that keeps working with patchy signal, and close-out reports.
 - Song requests: a Songs tab on everyone's camp page (participants and
   leaders) while the camp is taking requests. Programme › Song requests
   switches it on and off; the list stays there either way, to tick songs off
-  as played or remove them
+  as played or remove them. A DJ link lets the DJ do the same without an
+  account (new link or turn off any time)
 - Scanning for activities, meals and on-site, working offline, on personal
   phones or paired shared stations
 - Leader roster: timed duties plus a weekend role for the whole camp. The

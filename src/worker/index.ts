@@ -19,7 +19,7 @@ import { teamRoutes } from './routes/teams';
 import { spareCardRoutes } from './routes/spareCards';
 import { dutyRoutes } from './routes/duties';
 import { mealItemRoutes } from './routes/mealItems';
-import { songRoutes } from './routes/songs';
+import { publicSongRoutes, songRoutes } from './routes/songs';
 import { bannerRoutes, publicBannerRoutes } from './routes/banner';
 import { lanyardTemplateRoutes } from './routes/lanyardTemplates';
 import { lanyardAssetRoutes, lanyardDesignRoutes } from './routes/lanyardDesign';
@@ -112,6 +112,7 @@ app.route('/events/:eventId', mealItemRoutes);
 app.route('/events/:eventId', songRoutes);
 app.route('/public/signup', publicSignupRoutes);
 app.route('/public/banner', publicBannerRoutes);
+app.route('/public/songs', publicSongRoutes);
 app.route('/stations', pairingRoutes);
 
 app.notFound((c) => c.json({ error: { code: 'not_found', message: 'Not found.' } }, 404));

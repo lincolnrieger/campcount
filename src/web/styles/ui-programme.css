@@ -529,3 +529,42 @@
 .songs-switch {
   margin-bottom: var(--space-4);
 }
+.songs-dj {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: var(--border-width) solid var(--divider);
+}
+.songs-dj-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 20rem;
+}
+.songs-dj-url {
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+/* The DJ's page (no account): just the list, full width on a laptop or phone */
+.dj-page {
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4);
+  display: grid;
+  gap: var(--space-4);
+}
+.dj-head h1 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-heavy);
+}
+.dj-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}

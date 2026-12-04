@@ -30,6 +30,7 @@ import { LeaderRoster } from './pages/LeaderRoster';
 import { BannerSettings } from './pages/BannerSettings';
 import { BookingLinks } from './pages/BookingLinks';
 const BookLink = lazy(() => import('./pages/BookLink').then((m) => ({ default: m.BookLink })));
+const DjSongs = lazy(() => import('./pages/DjSongs').then((m) => ({ default: m.DjSongs })));
 const SongRequests = lazy(() => import('./pages/SongRequests').then((m) => ({ default: m.SongRequests })));
 const SideQuest = lazy(() => import('./pages/SideQuest').then((m) => ({ default: m.SideQuest })));
 const LinksHub = lazy(() => import('./pages/LinksHub').then((m) => ({ default: m.LinksHub })));
@@ -183,6 +184,7 @@ function EventSiteApp({ site }: { site: Extract<SiteInfo, { kind: 'event' }> }) 
         <Route path="/c" element={<Participant />} />
         <Route path="/book/:code/:activityId" element={<BookLink />} />
         <Route path="/p/:code" element={<JoinLink />} />
+        <Route path="/dj/:code" element={<DjSongs />} />
         <Route path="/welcome" element={<FrontDoor />} />
         <Route
           path="/events/:eventId/scan/:type/:contextId?"
@@ -264,6 +266,7 @@ function PlatformApp() {
         <Route path="/c" element={<Participant />} />
         <Route path="/book/:code/:activityId" element={<BookLink />} />
         <Route path="/p/:code" element={<JoinLink />} />
+        <Route path="/dj/:code" element={<DjSongs />} />
         {/* The scanner is full screen: no sidebar or tab bar. */}
         <Route
           path="/events/:eventId/scan/:type/:contextId?"
