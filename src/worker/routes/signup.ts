@@ -142,11 +142,12 @@ interface Person {
   firstName: string;
   lastName: string;
   kind: 'youth' | 'adult';
+  weekendRole: string;
 }
 
 async function personFor(c: AppContext, { registrationId, credentialId, reduced, mask }: Pass): Promise<Person> {
   const row = await c.env.DB.prepare(
-    `SELECT r.id, r.kind, p.first_name, p.last_name,
+    `SELECT r.id, r.kind, r.weekend_role, p.first_name, p.last_name,
             e.id AS event_id, e.name AS event_name, e.status, e.timezone, e.starts_on, e.ends_on, e.feature_self_signup, e.feature_side_quest, e.signup_code,
             e.contact_email
        FROM registrations r JOIN people p ON p.id = r.person_id JOIN events e ON e.id = r.event_id
@@ -165,6 +166,7 @@ async function personFor(c: AppContext, { registrationId, credentialId, reduced,
     firstName: String(row.first_name),
     lastName: String(row.last_name ?? ''),
     kind: row.kind === 'adult' ? 'adult' : 'youth',
+    weekendRole: String(row.weekend_role ?? ''),
     event: {
       id: String(row.event_id),
       name: String(row.event_name),
@@ -279,6 +281,8 @@ async function personView(c: AppContext, base: Person, opts: { sideQuest?: boole
     sideQuest: quest,
     // Leader roster: where this person is rostered on, soonest first (not for a typed number).
     duties: p.reduced ? [] : duties,
+    // Their role for the whole camp, like Catering (not for a typed number).
+    weekendRole: p.reduced ? '' : p.weekendRole,
     event: { name: p.event.name, timezone: p.event.timezone, startsOn: p.event.starts_on, endsOn: p.event.ends_on, banner, contactEmail: p.event.contact_email ?? '' },
     // The parts of the page this link shows (all of them on someone's own lanyard).
     features: featuresOf(p.mask ?? ALL_FEATURES),

@@ -43,6 +43,8 @@ interface Rosterable {
   id: string;
   name: string;
   leader: boolean;
+  /** Their role for the whole camp, like Catering. Empty for none. */
+  weekendRole: string;
 }
 
 const fail = (err: unknown) => (err instanceof ApiFailure ? err.message : 'No connection. Check your signal and try again.');
@@ -428,7 +430,7 @@ function LeaderPicker({ people, onDuty, busy, onPick }: { people: Rosterable[]; 
   const [working, setWorking] = useState<string | null>(null);
   const list = q.trim()
     ? people
-        .filter((p) => matchesSearch(q, p.name))
+        .filter((p) => matchesSearch(q, p.name, p.weekendRole))
         .sort((a, b) => searchRank(q, a.name) - searchRank(q, b.name) || a.name.localeCompare(b.name))
         .slice(0, 40)
     : people.filter((p) => p.leader);
@@ -459,6 +461,7 @@ function LeaderPicker({ people, onDuty, busy, onPick }: { people: Rosterable[]; 
                 >
                   <span className="row-main">
                     <span className="row-title">{p.name}</span>
+                    {p.weekendRole && <span className="row-meta">{p.weekendRole}</span>}
                   </span>
                   {on ? <Badge tone="success">On this duty</Badge> : busy.has(p.id) ? <Badge tone="warning">Busy then</Badge> : working === p.id ? <Badge>Adding…</Badge> : null}
                 </button>

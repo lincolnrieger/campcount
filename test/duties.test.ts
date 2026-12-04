@@ -66,6 +66,37 @@ describe('leader roster', () => {
     expect((await viewFor(alex.token)).duties).toEqual([]);
   });
 
+  it('shows duties and a weekend role on the person page and their lanyard page', async () => {
+    const c = await camp();
+    const alex = c.card('Alex');
+    const bo = c.card('Bo');
+    await api(`/events/${c.eventId}/duties`, {
+      cookie: c.manager.cookie,
+      body: { title: 'Gate', startsAt: '2026-12-06T08:00:00+10:30', endsAt: '2026-12-06T10:00:00+10:30', registrationIds: [alex.registrationId, bo.registrationId] },
+    });
+    const set = (id: string, weekendRole: string) => api(`/events/${c.eventId}/registrations/${id}`, { cookie: c.manager.cookie, method: 'PATCH', body: { weekendRole } });
+    expect((await set(alex.registrationId, '  Catering ')).status).toBe(200);
+    await set(bo.registrationId, 'First Aid');
+
+    const page = await json(await api(`/events/${c.eventId}/registrations/${alex.registrationId}`, { cookie: c.manager.cookie }));
+    expect(page.registration.weekendRole).toBe('Catering');
+    expect(page.weekendRoles).toEqual(['Catering', 'First Aid']);
+    expect(page.duties).toEqual([{ title: 'Gate', location: '', notes: '', startsAt: '2026-12-06T08:00:00+10:30', endsAt: '2026-12-06T10:00:00+10:30', with: 'Bo Person' }]);
+
+    const list = await json(await api(`/events/${c.eventId}/registrations`, { cookie: c.manager.cookie }));
+    expect(list.registrations.find((r: { id: string }) => r.id === bo.registrationId).weekendRole).toBe('First Aid');
+    const roster = await json(await api(`/events/${c.eventId}/duties`, { cookie: c.manager.cookie }));
+    expect(roster.people.find((p: { id: string }) => p.id === alex.registrationId).weekendRole).toBe('Catering');
+
+    expect((await viewFor(alex.token)).weekendRole).toBe('Catering');
+    expect((await viewFor(c.card('Cam').token)).weekendRole).toBe('');
+
+    // Cleared again.
+    await set(alex.registrationId, '');
+    expect((await json(await api(`/events/${c.eventId}/registrations/${alex.registrationId}`, { cookie: c.manager.cookie }))).registration.weekendRole).toBe('');
+    expect((await set(alex.registrationId, 'x'.repeat(61))).status).toBe(400);
+  });
+
   it('checks times, people and permissions', async () => {
     const c = await camp();
     const bad = await api(`/events/${c.eventId}/duties`, {

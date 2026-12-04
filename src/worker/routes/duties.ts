@@ -60,7 +60,7 @@ dutyRoutes.get('/duties', async (c) => {
     ).bind(eventId),
     // Who can be rostered: leaders (adults) first, then everyone else.
     c.env.DB.prepare(
-      `SELECT r.id, r.kind, p.first_name, p.last_name
+      `SELECT r.id, r.kind, r.weekend_role, p.first_name, p.last_name
          FROM registrations r JOIN people p ON p.id = r.person_id
         WHERE r.event_id = ? AND r.status = 'active'`,
     ).bind(eventId),
@@ -86,11 +86,12 @@ dutyRoutes.get('/duties', async (c) => {
       endsAt: d.ends_at,
       people: byDuty.get(d.id) ?? [],
     })),
-    people: (leaders!.results as (Name & { id: string; kind: string })[]).map((p) => ({
+    people: (leaders!.results as (Name & { id: string; kind: string; weekend_role: string })[]).map((p) => ({
       id: p.id,
       name: full(p),
       shortName: displayName(p.first_name, p.last_name),
       leader: p.kind === 'adult',
+      weekendRole: p.weekend_role,
     })),
   });
 });
