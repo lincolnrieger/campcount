@@ -91,3 +91,45 @@ describe('Song requests', () => {
     expect((await setOpen(c.eventId, scanner.cookie, true)).status).toBe(403);
   });
 });
+
+describe('Song requests DJ link', () => {
+  it('lets anyone with the link see, tick off and remove requests, until it is replaced or turned off', async () => {
+    const c = await camp();
+    await setOpen(c.eventId, c.manager.cookie, true);
+    const ava = await openPage(c.token('Ava'));
+    await api('/public/signup/song', { body: { pass: ava.pass, title: 'Wonderwall' } });
+
+    const { djCode } = await json(await api(`/events/${c.eventId}/songs/dj-link`, { cookie: c.manager.cookie, body: { on: true } }));
+    expect(djCode).toMatch(/^[A-Za-z0-9_-]{20,}$/);
+    expect((await json(await api(`/events/${c.eventId}/songs`, { cookie: c.manager.cookie }))).djCode).toBe(djCode);
+
+    // No account: just the link. First name and an initial only.
+    const view = await json(await api(`/public/songs/${djCode}`));
+    expect(view.open).toBe(true);
+    expect(view.requests).toMatchObject([{ title: 'Wonderwall', name: 'Ava T.', played: false }]);
+    const id = view.requests[0].id;
+    expect((await api(`/public/songs/${djCode}/${id}/played`, { body: { played: true } })).status).toBe(200);
+    expect((await json(await api(`/public/songs/${djCode}`))).requests[0].played).toBe(true);
+    expect((await api(`/public/songs/${djCode}/${id}`, { method: 'DELETE' })).status).toBe(200);
+    expect((await json(await api(`/public/songs/${djCode}`))).requests).toEqual([]);
+
+    // A new link ends the old one; turning it off ends it too.
+    const next = (await json(await api(`/events/${c.eventId}/songs/dj-link`, { cookie: c.manager.cookie, body: { on: true } }))).djCode;
+    expect((await api(`/public/songs/${djCode}`)).status).toBe(404);
+    expect((await api(`/public/songs/${next}`)).status).toBe(200);
+    await api(`/events/${c.eventId}/songs/dj-link`, { cookie: c.manager.cookie, body: { on: false } });
+    expect((await api(`/public/songs/${next}`)).status).toBe(404);
+    expect((await api('/public/songs/not-a-real-code-at-all-xx')).status).toBe(404);
+  });
+
+  it('cannot touch another camp’s requests', async () => {
+    const a = await camp();
+    const b = await camp();
+    await setOpen(b.eventId, b.manager.cookie, true);
+    const bee = await openPage(b.token('Ava'));
+    const id = (await json(await api('/public/signup/song', { body: { pass: bee.pass, title: 'Mine' } }))).songRequests.mine[0].id;
+    const code = (await json(await api(`/events/${a.eventId}/songs/dj-link`, { cookie: a.manager.cookie, body: { on: true } }))).djCode;
+    expect((await api(`/public/songs/${code}/${id}/played`, { body: { played: true } })).status).toBe(404);
+    expect((await api(`/public/songs/${code}/${id}`, { method: 'DELETE' })).status).toBe(404);
+  });
+});
