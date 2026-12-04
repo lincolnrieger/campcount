@@ -26,6 +26,10 @@ meal scanning that keeps working with patchy signal, and close-out reports.
   Each card shows the role word (Participant / Leader) in the role's colour
 - Team events (Soccer, Basketball…): people make and join teams from their
   lanyard link or the sign-up kiosk, within team size limits
+- Song requests: a Songs tab on everyone's camp page (participants and
+  leaders) while the camp is taking requests. Programme › Song requests
+  switches it on and off; the list stays there either way, to tick songs off
+  as played or remove them
 - Scanning for activities, meals and on-site, working offline, on personal
   phones or paired shared stations
 - Leader roster: timed duties plus a weekend role for the whole camp. The

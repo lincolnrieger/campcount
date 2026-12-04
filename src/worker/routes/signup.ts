@@ -25,6 +25,7 @@ import { roleStyle } from '../../shared/roles';
 import { bannerUrl } from './banner';
 import { dutiesFor } from './duties';
 import { activitiesDone, collect, meIsValid, readMe, standing, writeMe } from '../services/sideQuest';
+import { songRequestsBy } from './songs';
 
 /**
  * Activity sign-up. People book activity sessions themselves:
@@ -49,6 +50,7 @@ interface SignupEvent {
   feature_side_quest: number;
   signup_code: string | null;
   contact_email?: string;
+  song_requests_open?: number;
 }
 
 export interface SignupSession {
@@ -102,6 +104,9 @@ async function dropIns(db: D1Database, eventId: string) {
     .all<{ name: string; location: string }>();
   return results.map((a) => ({ name: a.name, location: a.location }));
 }
+
+/** Song requests: switched on for the camp, while it's running (Programme › Song requests). */
+const songsOpen = (e: SignupEvent) => e.song_requests_open === 1 && (e.status === 'open' || e.status === 'draft');
 
 const signupOpen = (e: SignupEvent) => e.feature_self_signup === 1 && (e.status === 'open' || e.status === 'draft');
 
@@ -166,7 +171,7 @@ async function personFor(c: AppContext, { registrationId, credentialId, reduced,
   const row = await c.env.DB.prepare(
     `SELECT r.id, r.kind, r.weekend_role, p.first_name, p.last_name,
             e.id AS event_id, e.name AS event_name, e.status, e.timezone, e.starts_on, e.ends_on, e.feature_self_signup, e.feature_side_quest, e.signup_code,
-            e.contact_email
+            e.contact_email, e.song_requests_open
        FROM registrations r JOIN people p ON p.id = r.person_id JOIN events e ON e.id = r.event_id
        JOIN credentials cr ON cr.registration_id = r.id AND cr.id = ? AND cr.status = 'active'
       WHERE r.id = ? AND r.status = 'active'`,
@@ -195,6 +200,7 @@ async function personFor(c: AppContext, { registrationId, credentialId, reduced,
       feature_side_quest: Number(row.feature_side_quest),
       signup_code: row.signup_code as string | null,
       contact_email: String(row.contact_email ?? ''),
+      song_requests_open: Number(row.song_requests_open),
     },
   };
 }
@@ -266,7 +272,9 @@ async function personView(c: AppContext, base: Person, opts: { sideQuest?: boole
   const p = opts.reduced ? { ...base, reduced: true, mask: opts.mask ?? base.mask } : base;
   const on = (f: LinkFeature) => hasFeature(p.mask, f);
   const sideQuestOn = opts.sideQuest === true && p.event.feature_side_quest === 1 && p.kind === 'youth';
-  const [list, booked, programmeList, teams, done, quest, duties, banner, dropInList] = await Promise.all([
+  // Song requests: only on someone's own page (a typed number could be anyone's), and only while the camp takes them.
+  const songsOn = !p.reduced && songsOpen(p.event);
+  const [list, booked, programmeList, teams, done, quest, duties, banner, dropInList, songs] = await Promise.all([
     sessions(c.env.DB, p.event.id),
     c.env.DB.prepare(
       `SELECT b.activity_id, b.source, a.name, a.location, a.starts_at, a.ends_at
@@ -282,6 +290,7 @@ async function personView(c: AppContext, base: Person, opts: { sideQuest?: boole
     dutiesFor(c.env.DB, p.event.id, p.registrationId),
     bannerUrl(c.env.DB, p.event.id),
     dropIns(c.env.DB, p.event.id),
+    songsOn ? songRequestsBy(c.env.DB, p.registrationId) : Promise.resolve(null),
   ]);
   return {
     pass: await makePass(c, p),
@@ -299,6 +308,8 @@ async function personView(c: AppContext, base: Person, opts: { sideQuest?: boole
     sideQuest: quest,
     // Leader roster: where this person is rostered on, soonest first (not for a typed number).
     duties: p.reduced ? [] : duties,
+    // Songs they've asked for, while the camp takes requests (unset: no Songs tab).
+    songRequests: songs ? { mine: songs } : null,
     // Their role for the whole camp, like Catering (not for a typed number).
     weekendRole: p.reduced ? '' : p.weekendRole,
     event: { name: p.event.name, timezone: p.event.timezone, startsOn: p.event.starts_on, endsOn: p.event.ends_on, banner, contactEmail: p.event.contact_email ?? '' },
@@ -600,6 +611,57 @@ publicSignupRoutes.post('/cancel', async (c) => {
       detail: { activityId },
     }).run();
   }
+  return c.json(await personView(c, person));
+});
+
+// ---------------------------------------------------------------- song requests
+
+const MAX_OPEN_SONG_REQUESTS = 5;
+
+/** Someone's own page, while the camp is taking requests. */
+function songsAllowed(person: Person) {
+  if (person.reduced) throw new ApiError(403, 'forbidden', 'Open your page from your own lanyard to request songs.');
+  if (!songsOpen(person.event)) throw conflict('Song requests are closed right now.');
+}
+
+publicSignupRoutes.post('/song', async (c) => {
+  const { pass, title, artist } = await parseBody(
+    c,
+    z.strictObject({
+      pass: z.string().max(200),
+      title: z.string().trim().min(1, 'Type the song’s name').max(100),
+      artist: z.string().trim().max(100).default(''),
+    }),
+  );
+  await limitPublicNetwork(c, 'signup-book');
+  const person = await personFor(c, await limitedPass(c, pass));
+  songsAllowed(person);
+  const waiting = await c.env.DB.prepare(`SELECT count(*) AS n FROM song_requests WHERE registration_id = ? AND played_at IS NULL`)
+    .bind(person.registrationId)
+    .first<{ n: number }>();
+  if ((waiting?.n ?? 0) >= MAX_OPEN_SONG_REQUESTS) throw conflict(`You have ${MAX_OPEN_SONG_REQUESTS} songs waiting. Wait for one to be played, or take one off.`);
+  const id = crypto.randomUUID();
+  await c.env.DB.batch([
+    c.env.DB.prepare(`INSERT INTO song_requests (id, event_id, registration_id, title, artist, created_at) VALUES (?, ?, ?, ?, ?, ?)`).bind(
+      id,
+      person.event.id,
+      person.registrationId,
+      title,
+      artist,
+      nowIso(),
+    ),
+    auditStatement(c.env.DB, { actor: { type: 'public' }, action: 'songs.request', eventId: person.event.id, targetType: 'song_request', targetId: id }),
+  ]);
+  return c.json(await personView(c, person));
+});
+
+/** Take back one of your own requests that hasn't been played yet. */
+publicSignupRoutes.post('/song/remove', async (c) => {
+  const { pass, id } = await parseBody(c, z.strictObject({ pass: z.string().max(200), id: z.uuid() }));
+  await limitPublicNetwork(c, 'signup-book');
+  const person = await personFor(c, await limitedPass(c, pass));
+  songsAllowed(person);
+  await c.env.DB.prepare(`DELETE FROM song_requests WHERE id = ? AND registration_id = ? AND played_at IS NULL`).bind(id, person.registrationId).run();
   return c.json(await personView(c, person));
 });
 

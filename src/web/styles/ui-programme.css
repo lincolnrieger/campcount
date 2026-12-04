@@ -524,3 +524,8 @@
     flex-basis: calc(100% - 9rem);
   }
 }
+
+/* Song requests: the on/off switch above the list */
+.songs-switch {
+  margin-bottom: var(--space-4);
+}

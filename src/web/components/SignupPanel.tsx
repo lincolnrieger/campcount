@@ -47,6 +47,16 @@ export interface SignupView {
   programme?: ProgrammeItem[];
   /** Team events (Soccer, Basketball…) and the person's own teams. */
   teamEvents?: ParticipantTeamEvent[];
+  /** Set while the camp is taking song requests (on someone's own page): the songs they've asked for. */
+  songRequests?: { mine: SongRequest[] } | null;
+}
+
+export interface SongRequest {
+  id: string;
+  title: string;
+  artist: string;
+  at: string;
+  played: boolean;
 }
 
 export interface SideQuestStanding {

@@ -1363,3 +1363,27 @@ html:has(.pp) {
 .pp-row-main .pp-row-count.is-full {
   color: var(--pp-alert);
 }
+
+/* ---------- Songs ---------- */
+.pp-song-form {
+  display: grid;
+  gap: var(--space-3);
+}
+.pp-field {
+  display: grid;
+  gap: 4px;
+  font-weight: var(--weight-heavy);
+}
+.pp-field .pp-muted {
+  font-weight: var(--weight-regular);
+}
+.pp-field .input {
+  min-height: 3rem;
+  font-size: 1rem;
+}
+.pp-song-form .pp-btn {
+  margin-top: 0;
+}
+.pp-row.pp-song {
+  grid-template-columns: 1fr 7rem;
+}
