@@ -10,8 +10,7 @@ import { nowIso } from '../lib/time';
  * When that phone opens someone else's lanyard link (scanning their QR with
  * the camera), it collects them instead of showing their page.
  *
- * Young people play; they can collect each other and the camp's leaders.
- * Leaders can be collected but don't collect.
+ * Everyone plays: young people and leaders collect each other.
  *
  * Only counts and first names are ever shown to participants. Who collected
  * whom is purged with the camp's other sensitive data after 90 days.
@@ -111,7 +110,6 @@ export async function standing(db: D1Database, eventId: string, registrationId: 
     db
       .prepare(
         `SELECT c.collector_id, count(*) AS n FROM side_quest_collections c
-           JOIN registrations a ON a.id = c.collector_id AND a.kind = 'youth'
            JOIN registrations b ON b.id = c.collected_id AND b.status = 'active'
           WHERE c.event_id = ? GROUP BY c.collector_id`,
       )
@@ -136,7 +134,7 @@ export async function standing(db: D1Database, eventId: string, registrationId: 
 
   // Rank by how many each player has collected; ties share a place.
   const table = counts.results
-    .filter((r) => byId.get(r.collector_id)?.kind === 'youth')
+    .filter((r) => byId.has(r.collector_id))
     .map((r) => ({ id: r.collector_id, n: r.n }))
     .sort((a, b) => b.n - a.n || a.id.localeCompare(b.id));
   const placeOf = (n: number) => 1 + table.filter((r) => r.n > n).length;
@@ -179,17 +177,14 @@ export async function leaderboard(db: D1Database, eventId: string) {
   const { results } = await db
     .prepare(
       `SELECT c.collector_id AS id, count(*) AS n, p.first_name, p.last_name
-         FROM side_quest_collections c JOIN registrations r ON r.id = c.collector_id AND r.kind = 'youth' JOIN people p ON p.id = r.person_id
+         FROM side_quest_collections c JOIN registrations r ON r.id = c.collector_id JOIN people p ON p.id = r.person_id
         WHERE c.event_id = ? GROUP BY c.collector_id ORDER BY n DESC LIMIT 100`,
     )
     .bind(eventId)
     .all<{ id: string; n: number; first_name: string; last_name: string }>();
   // Ties by name, sorted here: names are encrypted in the database.
   sortByName(results).sort((a, b) => b.n - a.n);
-  const total = await db
-    .prepare(`SELECT count(*) AS n FROM side_quest_collections c JOIN registrations r ON r.id = c.collector_id AND r.kind = 'youth' WHERE c.event_id = ?`)
-    .bind(eventId)
-    .first<{ n: number }>();
+  const total = await db.prepare(`SELECT count(*) AS n FROM side_quest_collections WHERE event_id = ?`).bind(eventId).first<{ n: number }>();
   return {
     collections: total?.n ?? 0,
     rows: results.map((r, i, all) => ({

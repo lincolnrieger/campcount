@@ -54,10 +54,8 @@ reportRoutes.get('/side-quest/collections', async (c) => {
   const principal = requirePermission(c, 'reports.view', { eventId });
   const ev = await event(c, eventId);
   const [rows, people] = await Promise.all([
-    // Only young people collect (they can collect leaders): collections by a leader, from before that rule, don't count.
     c.env.DB.prepare(
       `SELECT c.collector_id, c.collected_id, c.created_at FROM side_quest_collections c
-         JOIN registrations a ON a.id = c.collector_id AND a.kind = 'youth'
         WHERE c.event_id = ? ORDER BY c.created_at LIMIT 20000`,
     )
       .bind(eventId)
@@ -73,7 +71,7 @@ reportRoutes.get('/side-quest/collections', async (c) => {
     enabled: ev.feature_side_quest === 1,
     canRemove: can(principal, 'event.configure', { eventId }),
     players:
-      (await c.env.DB.prepare(`SELECT count(*) AS n FROM registrations WHERE event_id = ? AND status = 'active' AND kind = 'youth'`).bind(eventId).first<{ n: number }>())?.n ?? 0,
+      (await c.env.DB.prepare(`SELECT count(*) AS n FROM registrations WHERE event_id = ? AND status = 'active'`).bind(eventId).first<{ n: number }>())?.n ?? 0,
     people: people.results.map((p) => ({
       id: p.id,
       name: `${p.first_name} ${p.last_name}`.trim(),
