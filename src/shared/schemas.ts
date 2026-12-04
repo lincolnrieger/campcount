@@ -144,6 +144,8 @@ export const registrationPatchSchema = z.strictObject({
   lastName: trimmed(60).optional(),
   kind: roleSchema.optional(),
   status: z.enum(['active', 'withdrawn']).optional(),
+  /** Their role for the whole camp, like Catering or First Aid. Empty for none. */
+  weekendRole: trimmed(60).optional(),
 });
 
 /** One person, added by an event manager (or at the sign-up screen). */

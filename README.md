@@ -16,7 +16,7 @@ meal scanning that keeps working with patchy signal, and close-out reports.
   privilege escalation, append-only audit log
 - Events with per-event features and a draft → open → completed → archived
   lifecycle
-- People added one at a time with Add person; only first name, last name (or initial), participant ID and role (participant or leader) are kept
+- People added one at a time with Add person; only first name, last name (or initial), participant ID, role (participant or leader) and an optional weekend role (Catering, First Aid…) are kept
 - Participant names and IDs encrypted in the database (AES-256-GCM)
 - QR lanyards with typed backup codes, designed in the app (People › Design
   lanyards): front and back, text in six fonts, per-person details, colours,
@@ -28,6 +28,8 @@ meal scanning that keeps working with patchy signal, and close-out reports.
   lanyard link or the sign-up kiosk, within team size limits
 - Scanning for activities, meals and on-site, working offline, on personal
   phones or paired shared stations
+- Leader roster: timed duties plus a weekend role for the whole camp, shown
+  on each person's page and on their lanyard page
 - Live dashboard, reconciliation, close-out, CSV exports, paper roll sheets
 - Automatic retention purges
 

@@ -60,7 +60,7 @@ describe('adding people', () => {
     // What the app shows: the real values, and nothing more.
     const { registrations } = await json(await api(`/events/${eventId}/registrations`, { cookie: director.cookie }));
     expect(registrations[0]).toMatchObject({ participantId: '7001', firstName: 'Sam', lastName: 'Tester7001', kind: 'youth', shortCode: '7001' });
-    expect(Object.keys(registrations[0]).sort()).toEqual(['displayName', 'firstName', 'id', 'kind', 'lastName', 'participantId', 'shortCode', 'status']);
+    expect(Object.keys(registrations[0]).sort()).toEqual(['displayName', 'firstName', 'id', 'kind', 'lastName', 'participantId', 'shortCode', 'status', 'weekendRole']);
   });
 
   it('refuses a participant ID already on the event', async () => {

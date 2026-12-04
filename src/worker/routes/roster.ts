@@ -17,6 +17,7 @@ import { roleStyle } from '../../shared/roles';
 import { addToRoster, guestNumber, toRosterRow } from '../services/rosterWrites';
 import { participantKey, seal, shortCodeKey } from '../lib/vault';
 import { compareText, sortByName } from '../lib/sort';
+import { dutiesFor } from './duties';
 
 export const rosterRoutes = new Hono<AppEnv>();
 
@@ -43,7 +44,7 @@ rosterRoutes.get('/registrations', async (c) => {
   const eventId = c.req.param('eventId')!;
   requirePermission(c, 'roster.view', { eventId });
   const { results } = await c.env.DB.prepare(
-    `SELECT r.id, p.participant_id, p.first_name, p.last_name, r.kind, r.status,
+    `SELECT r.id, p.participant_id, p.first_name, p.last_name, r.kind, r.status, r.weekend_role,
             (SELECT short_code FROM credentials cr WHERE cr.registration_id = r.id AND cr.status = 'active') AS short_code
        FROM registrations r JOIN people p ON p.id = r.person_id
       WHERE r.event_id = ?`,
@@ -60,6 +61,7 @@ rosterRoutes.get('/registrations', async (c) => {
       displayName: displayName(r.first_name!, r.last_name!),
       kind: r.kind,
       status: r.status,
+      weekendRole: r.weekend_role ?? '',
       shortCode: r.short_code ? formatShortCode(r.short_code) : null,
     })),
   });
@@ -81,7 +83,7 @@ rosterRoutes.get('/registrations/:registrationId', async (c) => {
   const event = await getEventRow(c.env.DB, eventId);
   if (!event) throw notFound();
   const r = await c.env.DB.prepare(
-    `SELECT r.id, p.participant_id, p.first_name, p.last_name, r.kind, r.status, r.created_at, r.updated_at,
+    `SELECT r.id, p.participant_id, p.first_name, p.last_name, r.kind, r.status, r.weekend_role, r.created_at, r.updated_at,
             (SELECT short_code FROM credentials cr WHERE cr.registration_id = r.id AND cr.status = 'active') AS short_code
        FROM registrations r JOIN people p ON p.id = r.person_id WHERE r.id = ? AND r.event_id = ?`,
   )
@@ -111,6 +113,11 @@ rosterRoutes.get('/registrations/:registrationId', async (c) => {
   )
     .bind(id)
     .all<{ id: string; name: string; starts_at: string | null; ends_at: string | null; source: string }>();
+  const [duties, roles] = await Promise.all([
+    dutiesFor(c.env.DB, eventId, id),
+    // The camp's weekend roles so far, to suggest when editing.
+    c.env.DB.prepare(`SELECT DISTINCT weekend_role FROM registrations WHERE event_id = ? AND weekend_role <> ''`).bind(eventId).all<{ weekend_role: string }>(),
+  ]);
   const outcomeOf = (scanId: string, key: string) => model.replays.get(key)?.outcomes.get(scanId);
   return c.json({
     registration: {
@@ -121,8 +128,12 @@ rosterRoutes.get('/registrations/:registrationId', async (c) => {
       displayName: displayName(r.first_name!, r.last_name!),
       kind: r.kind,
       status: r.status,
+      weekendRole: r.weekend_role ?? '',
       shortCode: r.short_code ? formatShortCode(r.short_code) : null,
     },
+    weekendRoles: roles.results.map((x) => x.weekend_role).sort(compareText),
+    // Leader roster duties they're on, soonest first.
+    duties,
     can: {
       edit: can(principal, 'roster.edit', { eventId }) && isEditable(event.status),
       cards: can(principal, 'credentials.manage', { eventId }),
@@ -157,7 +168,7 @@ rosterRoutes.patch('/registrations/:registrationId', async (c) => {
   if (!reg) throw notFound();
 
   const personCols: Record<string, string> = { participantId: 'participant_id', firstName: 'first_name', lastName: 'last_name' };
-  const regCols: Record<string, string> = { kind: 'kind', status: 'status' };
+  const regCols: Record<string, string> = { kind: 'kind', status: 'status', weekendRole: 'weekend_role' };
   /** Stored encrypted. */
   const sealed = new Set(['participantId', 'firstName', 'lastName']);
   const set = (cols: Record<string, string>) => Object.keys(input).filter((k) => k in cols && input[k as keyof typeof input] !== undefined);

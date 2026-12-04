@@ -20,6 +20,8 @@ export interface SignupView {
   pass: string;
   /** Leader roster duties this person is on, soonest first. */
   duties?: { title: string; location: string; notes: string; startsAt: string; endsAt: string | null; with: string }[];
+  /** Their role for the whole camp, like Catering. */
+  weekendRole?: string;
   person: { name: string; firstName?: string; lastName?: string; kind?: 'youth' | 'adult'; levelWord?: string; levelColour?: string };
   /** Different activities they've been checked in to. */
   activitiesDone?: number;

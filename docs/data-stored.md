@@ -7,8 +7,8 @@ read it.
 
 ## About participants and leaders
 
-Only three things are kept about a person: their name, their participant ID
-and their role.
+Only these things are kept about a person: their name, their participant ID,
+their role, and optionally their weekend role (their job at camp).
 
 | Data | Why it's kept | Stored | Deleted after |
 |---|---|---|---|
@@ -16,6 +16,7 @@ and their role.
 | Last name, initial, or nothing | Rosters, lanyards | Encrypted | 2 years |
 | Participant ID (made up if they have none) | Telling people apart; typed code on the lanyard | Encrypted, plus a keyed hash for lookups | 2 years |
 | Role: participant or leader | Lanyard word and colour, totals | Plain | 2 years |
+| Weekend role, like Catering or First Aid (optional) | Leader roster: their job for the whole camp | Plain | 2 years |
 | Status (active or withdrawn) | Running the camp | Plain | 2 years |
 | Lanyard QR code and typed code | Scanning | Encrypted | Code disabled at 90 days, deleted at 2 years |
 | Spare lanyard QR code and typed code (no name, until linked to someone) | Giving a lanyard on the day | Encrypted | Deleted at 90 days |
@@ -48,7 +49,7 @@ changed and is kept for 7 years.
 
 ## Never stored
 
-- Group, level or section
+- Group, level or section (a weekend role is a job at camp, not their Scout group)
 - Dietary needs, allergies, medical conditions or medication
 - Photo consent
 - Car registrations

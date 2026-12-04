@@ -311,9 +311,11 @@ function Page({ view, busy, actions, initialTab, onNotMe }: { view: SignupView; 
   const quest = view.sideQuest && view.sideQuest.collected > 0 ? view.sideQuest : null;
 
   const duties = view.duties ?? [];
+  const weekendRole = view.weekendRole ?? '';
+  const onRoster = duties.length > 0 || weekendRole !== '';
   const tabs: { id: Tab; label: string; icon: IconName }[] = [
     // Leaders on the roster see their duties first.
-    ...(duties.length ? [{ id: 'roster' as const, label: 'Roster', icon: 'clipboard' as const }] : []),
+    ...(onRoster ? [{ id: 'roster' as const, label: 'Roster', icon: 'clipboard' as const }] : []),
     ...(has('programme') ? [{ id: 'day' as const, label: 'My day', icon: 'events' as const }] : []),
     ...(canBook ? [{ id: 'book' as const, label: 'Book', icon: 'ticket' as const }] : []),
     ...(teamEvents.length ? [{ id: 'teams' as const, label: 'Teams', icon: 'team' as const }] : []),
@@ -323,7 +325,7 @@ function Page({ view, busy, actions, initialTab, onNotMe }: { view: SignupView; 
   const [tab, setTabState] = useState<Tab>(() => {
     if (initialTab) return initialTab;
     const saved = sessionStorage.getItem('cc-pp-tab') as Tab | null;
-    return saved ?? (duties.length ? 'roster' : 'day');
+    return saved ?? (onRoster ? 'roster' : 'day');
   });
   const current = tabs.some((t) => t.id === tab) ? tab : (tabs[0]?.id ?? null);
   const setTab = (t: Tab) => {
@@ -336,7 +338,7 @@ function Page({ view, busy, actions, initialTab, onNotMe }: { view: SignupView; 
     <>
       <Pass view={view} />
       <div className="pp-panel">
-        {current === 'roster' && <Roster duties={duties} now={now} tz={tz} />}
+        {current === 'roster' && <Roster duties={duties} weekendRole={weekendRole} now={now} tz={tz} />}
         {current === 'day' && (
           <MyDay items={programme} mine={mine} now={now} tz={tz} onBook={canBook && view.open && view.sessions.length > 0 ? () => setTab('book') : undefined} />
         )}
@@ -435,7 +437,7 @@ function Pass({ view }: { view: SignupView }) {
  * A leader's roster: where they need to be, when, and doing what. The next
  * (or current) duty is big at the top; the rest follow by day.
  */
-function Roster({ duties, now, tz }: { duties: NonNullable<SignupView['duties']>; now: number; tz: string }) {
+function Roster({ duties, weekendRole, now, tz }: { duties: NonNullable<SignupView['duties']>; weekendRole: string; now: number; tz: string }) {
   const today = todayInZone(tz);
   const upcoming = duties.filter((d) => endOf(d) > now);
   const next = upcoming[0];
@@ -444,7 +446,13 @@ function Roster({ duties, now, tz }: { duties: NonNullable<SignupView['duties']>
   return (
     <section className="pp-section" aria-labelledby="roster-h">
       <h2 id="roster-h">My roster</h2>
-      {next ? (
+      {weekendRole && (
+        <div className="pp-duty-next">
+          <p className="pp-duty-label">All weekend</p>
+          <p className="pp-duty-title">{weekendRole}</p>
+        </div>
+      )}
+      {duties.length === 0 ? null : next ? (
         <div className="pp-duty-next">
           <p className="pp-duty-label">{startOf(next) <= now ? 'On now' : 'Next'}</p>
           <p className="pp-duty-when pp-num">

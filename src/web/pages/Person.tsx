@@ -22,8 +22,14 @@ interface PersonData {
     displayName: string;
     kind: 'youth' | 'adult';
     status: 'active' | 'withdrawn';
+    /** Their role for the whole camp, like Catering. Empty for none. */
+    weekendRole: string;
     shortCode: string | null;
   };
+  /** Weekend roles already in use at this camp, to suggest. */
+  weekendRoles: string[];
+  /** Leader roster duties they're on, soonest first. */
+  duties: { title: string; location: string; notes: string; startsAt: string; endsAt: string | null; with: string }[];
   can: { edit: boolean; cards: boolean };
   where: Where | null;
   bookings: { activityId: string; name: string; startsAt: string | null; endsAt: string | null; selfBooked: boolean }[];
@@ -246,6 +252,7 @@ export function Person() {
         summary={
           <>
             <span>{ROLE_LABEL[r.kind]}</span>
+            {r.weekendRole && <span>{r.weekendRole}</span>}
             {r.status === 'withdrawn' && <Badge tone="error">Withdrawn</Badge>}
           </>
         }
@@ -283,6 +290,47 @@ export function Person() {
             <section className="panel person-now" aria-label="Right now">
               <RightNow where={data.where} tz={tz} />
             </section>
+          )}
+
+          {(r.kind === 'adult' || r.weekendRole || data.duties.length > 0) && (
+            <Section
+              title={data.duties.length ? `Duties (${data.duties.length})` : 'Duties'}
+              id="duties"
+              actions={
+                can('roster.view') && (
+                  <ButtonLink small kind="ghost" to={`${base}/people/leader-roster`}>
+                    Leader roster
+                  </ButtonLink>
+                )
+              }
+            >
+              <ul className="list">
+                <li className="row person-row">
+                  <span className="row-main">
+                    <span className="row-title">{r.weekendRole || 'No weekend role'}</span>
+                    <span className="row-meta">{r.weekendRole ? 'All weekend' : data.can.edit ? 'Set one with Edit details' : 'Their role for the whole camp'}</span>
+                  </span>
+                </li>
+                {data.duties.map((d, i) => (
+                  <li key={i} className="row person-row">
+                    <span className="row-main">
+                      <span className="row-title">{d.title}</span>
+                      <span className="row-meta">
+                        {[`${dayLabel(dayInZone(d.startsAt, tz))}, ${timeRange(d.startsAt, d.endsAt, tz)}`, d.location, d.with && `with ${d.with}`].filter(Boolean).join(' · ')}
+                      </span>
+                      {d.notes && <span className="row-meta">{d.notes}</span>}
+                    </span>
+                  </li>
+                ))}
+                {data.duties.length === 0 && (
+                  <li className="row person-row">
+                    <span className="row-main">
+                      <span className="meta">Not on any roster duties.</span>
+                    </span>
+                  </li>
+                )}
+              </ul>
+            </Section>
           )}
 
           <Section title={data.bookings.length ? `Activities (${data.bookings.length})` : 'Activities'} id="acts">
@@ -427,6 +475,10 @@ export function Person() {
                 <dt>Role</dt>
                 <dd>{ROLE_LABEL[r.kind]}</dd>
               </div>
+              <div>
+                <dt>Weekend role</dt>
+                <dd>{r.weekendRole || <span className="meta">None</span>}</dd>
+              </div>
               {data.can.cards && (
                 <div>
                   <dt>Lanyard</dt>
@@ -468,6 +520,7 @@ export function PersonEdit() {
   return (
     <DetailsForm
       r={data.registration}
+      roles={data.weekendRoles}
       back={back}
       onSaved={() => {
         toast('Changes saved');
@@ -478,13 +531,26 @@ export function PersonEdit() {
   );
 }
 
-function DetailsForm({ r, back, path, onSaved }: { r: PersonData['registration']; back: { to: string; label: string }; path: string; onSaved: () => void }) {
+function DetailsForm({
+  r,
+  roles,
+  back,
+  path,
+  onSaved,
+}: {
+  r: PersonData['registration'];
+  roles: string[];
+  back: { to: string; label: string };
+  path: string;
+  onSaved: () => void;
+}) {
   const navigate = useNavigate();
   const [f, setF] = useState({
     firstName: r.firstName,
     lastName: r.lastName,
     participantId: r.participantId,
     kind: r.kind,
+    weekendRole: r.weekendRole,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -543,6 +609,14 @@ function DetailsForm({ r, back, path, onSaved }: { r: PersonData['registration']
                 <option value="adult">{ROLE_LABEL.adult}</option>
               </select>
             </Field>
+            <Field id="p-weekend-role" label="Weekend role" optional hint="Their job for the whole camp, like Catering or First Aid" error={errors.weekendRole}>
+              <input className="input" value={f.weekendRole} onChange={set('weekendRole')} list="p-weekend-roles" maxLength={60} autoComplete="off" />
+            </Field>
+            <datalist id="p-weekend-roles">
+              {roles.map((x) => (
+                <option key={x} value={x} />
+              ))}
+            </datalist>
           </div>
         </fieldset>
         <div className="btn-row form-actions">
