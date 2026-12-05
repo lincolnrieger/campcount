@@ -46,12 +46,18 @@ interface SpareRow {
   registration_id: string | null;
   first_name: string | null;
   last_name: string | null;
+  /** The lanyard this card replaced (its code, with the '~' retirement suffix), if it had one. */
+  original_code: string | null;
 }
 
 async function spareRows(c: AppContext, eventId: string): Promise<SpareRow[]> {
   const { results } = await c.env.DB.prepare(
     `SELECT s.id, s.number, s.kind, s.short_code, s.token_ciphertext, s.created_at, s.printed_at, s.linked_at, s.credential_id,
-            cr.status AS credential_status, r.id AS registration_id, p.first_name, p.last_name
+            cr.status AS credential_status, r.id AS registration_id, p.first_name, p.last_name,
+            (SELECT o.short_code FROM credentials o
+              WHERE s.linked_at IS NOT NULL AND o.registration_id = cr.registration_id AND o.id <> s.credential_id
+                AND o.status = 'revoked' AND o.revoked_at = s.linked_at
+              LIMIT 1) AS original_code
        FROM spare_cards s
        LEFT JOIN credentials cr ON cr.id = s.credential_id
        LEFT JOIN registrations r ON r.id = cr.registration_id
@@ -74,9 +80,11 @@ const summary = (s: SpareRow) => ({
   printedAt: s.printed_at,
   linkedAt: s.linked_at,
   /** Who it's linked to, if anyone. */
-  person: s.registration_id ? { registrationId: s.registration_id, name: `${s.first_name ?? ''} ${s.last_name ?? ''}`.trim() } : null,
+  person: s.linked_at && s.registration_id ? { registrationId: s.registration_id, name: `${s.first_name ?? ''} ${s.last_name ?? ''}`.trim() } : null,
   /** False once linked and then replaced (or the person was removed): the card no longer scans. */
   working: !s.linked_at || s.credential_status === 'active',
+  /** The lanyard it replaced, which "Back to their own lanyard" turns on again. */
+  originalShortCode: s.linked_at && s.original_code ? formatShortCode(s.original_code.split('~')[0]!) : null,
 });
 
 /** The camp's spare cards, without their live links. */
@@ -221,6 +229,74 @@ spareCardRoutes.post('/spare-cards/:spareId/link', async (c) => {
     }),
   ]);
   return c.json({ ok: true });
+});
+
+/**
+ * Their own lanyard turned up: it works again, and this spare goes back in the
+ * pile to give to someone else. The spare stops scanning as them straight away.
+ * If the spare didn't replace a lanyard (they were new), it's just unlinked.
+ */
+spareCardRoutes.post('/spare-cards/:spareId/return', async (c) => {
+  const eventId = c.req.param('eventId')!;
+  requirePermission(c, 'credentials.manage', { eventId });
+  const user = requireUser(c);
+  const spareId = uuid.safeParse(c.req.param('spareId'));
+  if (!spareId.success) throw notFound();
+  await editableEvent(c, eventId);
+
+  const spare = (await spareRows(c, eventId)).find((s) => s.id === spareId.data);
+  if (!spare) throw notFound();
+  if (!spare.linked_at || !spare.credential_id) throw conflict('This spare card isn’t linked to anyone.');
+  if (spare.credential_status !== 'active')
+    throw conflict('This spare card no longer works for them (their lanyard was replaced since). Throwing it back isn’t possible; issue them a lanyard from the Print tab.');
+
+  // The card the spare replaced: stopped at the very moment the spare was linked.
+  const original = await c.env.DB.prepare(
+    `SELECT id, short_code, short_code_key FROM credentials
+      WHERE registration_id = ? AND event_id = ? AND id <> ? AND status = 'revoked' AND revoked_at = ?
+      ORDER BY issued_at DESC LIMIT 1`,
+  )
+    .bind(spare.registration_id, eventId, spare.credential_id, spare.linked_at)
+    .first<{ id: string; short_code: string; short_code_key: string }>();
+
+  const now = nowIso();
+  const statements = [
+    // The spare stops scanning as them, its typed code retired (it's put back when the spare is linked again).
+    c.env.DB.prepare(
+      `UPDATE credentials SET status = 'revoked', revoked_at = ?,
+          short_code = short_code || '~' || substr(id, 1, 8), short_code_key = short_code_key || '~' || substr(id, 1, 8)
+        WHERE id = ? AND status = 'active'`,
+    ).bind(now, spare.credential_id),
+  ];
+  if (original) {
+    // Their own lanyard works again, with its typed code back.
+    statements.push(
+      c.env.DB.prepare(`UPDATE credentials SET status = 'active', revoked_at = NULL, short_code = ?, short_code_key = ? WHERE id = ?`).bind(
+        await seal(c.env, original.short_code.split('~')[0]!),
+        original.short_code_key.split('~')[0]!,
+        original.id,
+      ),
+    );
+  }
+  statements.push(
+    // Back in the pile. credential_id is kept: linking it again reuses that card for the next person.
+    c.env.DB.prepare(`UPDATE spare_cards SET linked_at = NULL WHERE id = ?`).bind(spare.id),
+    auditStatement(c.env.DB, {
+      actor: { type: 'user', id: user.userId },
+      action: 'spare_cards.return',
+      eventId,
+      targetType: 'registration',
+      targetId: spare.registration_id!,
+      detail: { spareCardId: spare.id, restoredCredentialId: original?.id ?? null },
+    }),
+  );
+  try {
+    await c.env.DB.batch(statements);
+  } catch (err) {
+    if (String(err).includes('UNIQUE')) throw conflict('Their own lanyard’s code is now on someone else’s card, so it can’t be turned back on. Issue them a new lanyard instead.');
+    throw err;
+  }
+  return c.json({ ok: true, restored: !!original });
 });
 
 /** Throw away a spare card that was never linked (lost, or not needed): it can never be used. */

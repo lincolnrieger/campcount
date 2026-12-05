@@ -94,6 +94,50 @@ describe('spare cards', () => {
     expect((await c.identify(c.tokenOf(spare))).status).toBe(404);
   });
 
+  it('puts someone back on their own lanyard when it turns up, and the spare goes back in the pile', async () => {
+    const c = await camp();
+    await api(`/events/${c.eventId}/spare-cards`, { cookie: c.manager.cookie, body: { count: 1, kind: 'youth' } });
+    const [spare] = await c.print();
+    const { cards: before } = await json(await api(`/events/${c.eventId}/credentials/print`, { cookie: c.manager.cookie, body: {} }));
+    const avaOld = before.find((x: { name: string }) => x.name.startsWith('Ava'));
+    await api(`/events/${c.eventId}/spare-cards/${spare.id}/link`, { cookie: c.manager.cookie, body: { registrationId: c.reg('Ava') } });
+    expect((await c.list())[0]).toMatchObject({ originalShortCode: avaOld.shortCode });
+
+    const back = await api(`/events/${c.eventId}/spare-cards/${spare.id}/return`, { cookie: c.manager.cookie, body: {} });
+    expect(back.status).toBe(200);
+    expect((await json(back)).restored).toBe(true);
+
+    // Her own card scans as her again, code and all; the spare is a blank spare again.
+    expect((await c.identify(c.tokenOf(avaOld))).status).toBe(200);
+    const spareView = await c.identify(c.tokenOf(spare));
+    expect(spareView.status).toBe(404);
+    expect((await json(spareView)).error.code).toBe('spare_card');
+    const people = (await json(await api(`/events/${c.eventId}/registrations`, { cookie: c.manager.cookie }))).registrations;
+    expect(people.find((p: { firstName: string }) => p.firstName === 'Ava').shortCode).toBe(avaOld.shortCode);
+    expect((await c.list())[0]).toMatchObject({ linkedAt: null, person: null, working: true, originalShortCode: null });
+    expect((await c.print()).map((x: { id: string }) => x.id)).toContain(spare.id);
+    // Not linked any more, so there's nothing to give back.
+    expect((await api(`/events/${c.eventId}/spare-cards/${spare.id}/return`, { cookie: c.manager.cookie, body: {} })).status).toBe(409);
+
+    // The same spare can go to someone else, and Ava keeps her card.
+    expect((await api(`/events/${c.eventId}/spare-cards/${spare.id}/link`, { cookie: c.manager.cookie, body: { registrationId: c.reg('Ben') } })).status).toBe(200);
+    expect((await json(await c.identify(c.tokenOf(spare)))).person?.firstName ?? '').not.toBe('Ava');
+    expect((await c.list())[0]).toMatchObject({ person: { name: 'Ben Ode' }, working: true });
+    expect((await c.identify(c.tokenOf(avaOld))).status).toBe(200);
+    const after = (await json(await api(`/events/${c.eventId}/registrations`, { cookie: c.manager.cookie }))).registrations;
+    expect(after.find((p: { firstName: string }) => p.firstName === 'Ben').shortCode).toBe(spare.shortCode);
+    expect(after.find((p: { firstName: string }) => p.firstName === 'Ava').shortCode).toBe(avaOld.shortCode);
+  });
+
+  it('won’t give back a spare that was replaced since', async () => {
+    const c = await camp();
+    await api(`/events/${c.eventId}/spare-cards`, { cookie: c.manager.cookie, body: { count: 1, kind: 'youth' } });
+    const [spare] = await c.print();
+    await api(`/events/${c.eventId}/spare-cards/${spare.id}/link`, { cookie: c.manager.cookie, body: { registrationId: c.reg('Ava') } });
+    await api(`/events/${c.eventId}/credentials/issue`, { cookie: c.manager.cookie, body: { mode: 'replace', registrationIds: [c.reg('Ava')] } });
+    expect((await api(`/events/${c.eventId}/spare-cards/${spare.id}/return`, { cookie: c.manager.cookie, body: {} })).status).toBe(409);
+  });
+
   it('throws away unlinked spares only, and only the event team can manage them', async () => {
     const c = await camp();
     await api(`/events/${c.eventId}/spare-cards`, { cookie: c.manager.cookie, body: { count: 2, kind: 'youth' } });
