@@ -80,7 +80,7 @@ describe('a person on the event', () => {
     const id = c.card('100').registrationId;
     const res = await json(await api(`/events/${c.eventId}/registrations/${id}`, { cookie: c.manager.cookie }));
     expect(res.registration).toMatchObject({ firstName: 'First100', participantId: '100', kind: 'youth' });
-    expect(res.can).toEqual({ edit: true, cards: true });
+    expect(res.can).toEqual({ edit: true, cards: true, leave: true });
     expect(res.where.site).toBe('on');
     expect(res.history.map((h: { place: string; outcome: string }) => [h.place, h.outcome])).toEqual([
       ['Saturday lunch', 'duplicate'],
@@ -107,7 +107,7 @@ describe('a person on the event', () => {
     expect((await api(`${path}/dietary`, { cookie: c.manager.cookie, method: 'PUT', body: { entries: [] } })).status).toBe(404);
     const res = await json(await api(path, { cookie: c.manager.cookie }));
     expect(res.registration).toMatchObject({ displayName: `First${own} Q.`, kind: 'adult' });
-    expect(Object.keys(res.registration).sort()).toEqual(['displayName', 'firstName', 'id', 'kind', 'lastName', 'participantId', 'shortCode', 'status', 'weekendRole']);
+    expect(Object.keys(res.registration).sort()).toEqual(['displayName', 'firstName', 'id', 'kind', 'lastName', 'leftAt', 'participantId', 'shortCode', 'status', 'weekendRole']);
 
     const scanner = await createUser();
     await grant(scanner.id, 'scanner', c.eventId);

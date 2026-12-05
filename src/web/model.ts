@@ -63,6 +63,8 @@ export interface Registration {
   displayName: string;
   kind: 'youth' | 'adult';
   status: 'active' | 'withdrawn';
+  /** When they left camp for good (gone home); null if they haven't. */
+  leftAt?: string | null;
   shortCode: string | null;
 }
 

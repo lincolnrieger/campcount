@@ -41,6 +41,10 @@ interface Diner {
   weekendRole: string;
   ate: string[];
   firstAt: Record<string, string>;
+  /** When they left camp for good; null if they haven't. */
+  leftAt?: string | null;
+  /** Meals they count towards (not ones after they went home). */
+  expected?: string[];
 }
 interface MealAttendance {
   timezone: string;
@@ -49,23 +53,32 @@ interface MealAttendance {
 }
 
 /** How someone did across the chosen meals. */
-export type Eaten = 'all' | 'some' | 'none';
+export type Eaten = 'all' | 'some' | 'none' | 'left';
 type Show = Eaten | 'everyone';
 type Role = 'all' | 'youth' | 'adult';
 type GroupBy = 'none' | 'role' | 'weekend';
 type SortKey = 'name' | 'role' | 'weekend' | 'eaten';
 
 /** Ate every chosen meal, some of them, or none. */
-export function eatenStatus(ate: readonly string[], chosen: readonly string[]): Eaten {
-  const n = chosen.filter((id) => ate.includes(id)).length;
-  return n === 0 ? 'none' : n === chosen.length ? 'all' : 'some';
+/** The chosen meals that count for someone: not the ones after they went home (unless they ate anyway). */
+export function dueMeals(ate: readonly string[], chosen: readonly string[], expected?: readonly string[]): string[] {
+  return expected ? chosen.filter((id) => expected.includes(id) || ate.includes(id)) : [...chosen];
+}
+
+/** Ate every chosen meal they were here for, some, none, or they'd left camp before all of them. */
+export function eatenStatus(ate: readonly string[], chosen: readonly string[], expected?: readonly string[]): Eaten {
+  const due = dueMeals(ate, chosen, expected);
+  if (due.length === 0) return 'left';
+  const n = due.filter((id) => ate.includes(id)).length;
+  return n === 0 ? 'none' : n === due.length ? 'all' : 'some';
 }
 
 /** Words that read naturally for one, two or more meals. */
 export function eatenLabels(count: number): Record<Eaten, string> {
-  if (count === 1) return { all: 'Eaten', some: 'Eaten', none: 'Not eaten' };
-  if (count === 2) return { all: 'Ate both', some: 'Ate one', none: 'Ate neither' };
-  return { all: `Ate all ${count}`, some: 'Ate some', none: 'Ate none' };
+  const left = 'Not returning';
+  if (count === 1) return { all: 'Eaten', some: 'Eaten', none: 'Not eaten', left };
+  if (count === 2) return { all: 'Ate both', some: 'Ate one', none: 'Ate neither', left };
+  return { all: `Ate all ${count}`, some: 'Ate some', none: 'Ate none', left };
 }
 
 const roleWord = (kind: string) => (kind === 'adult' ? 'Leader' : 'Participant');
@@ -105,8 +118,10 @@ export function MealReport({ event }: { event: EventSummary }) {
 
   const people = att.data!.people;
   const weekendRoles = [...new Set(people.map((p) => p.weekendRole).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  const statusOf = new Map(people.map((p) => [p.id, eatenStatus(p.ate, chosenIds)]));
+  const statusOf = new Map(people.map((p) => [p.id, eatenStatus(p.ate, chosenIds, p.expected)]));
+  const dueOf = (p: Diner) => dueMeals(p.ate, chosenIds, p.expected);
   const eatenCount = (p: Diner) => chosenIds.filter((id) => p.ate.includes(id)).length;
+  const anyLeft = people.some((p) => statusOf.get(p.id) === 'left');
 
   // Role filters first, so the counts on the status tiles follow them.
   const inRole = people
@@ -114,7 +129,7 @@ export function MealReport({ event }: { event: EventSummary }) {
     .filter((p) => !weekend || (weekend === NO_WEEKEND_ROLE ? !p.weekendRole : p.weekendRole === weekend))
     .filter((p) => matchesSearch(query, p.name, p.participantId, p.weekendRole));
   const count = (s: Eaten) => inRole.filter((p) => statusOf.get(p.id) === s).length;
-  const counts = { all: count('all'), some: count('some'), none: count('none') };
+  const counts = { all: count('all'), some: count('some'), none: count('none'), left: count('left') };
   const rows = sortRows(
     inRole.filter((p) => show === 'everyone' || statusOf.get(p.id) === show),
     (p) => (sort.key === 'name' ? p.name : sort.key === 'role' ? roleWord(p.kind) : sort.key === 'weekend' ? p.weekendRole : eatenCount(p)),
@@ -134,6 +149,8 @@ export function MealReport({ event }: { event: EventSummary }) {
         <span className="visually-hidden">Ate </span>
         {timeInZone(p.firstAt[m.id]!, tz)}
       </span>
+    ) : p.expected && !p.expected.includes(m.id) ? (
+      <span className="meta">Gone home</span>
     ) : (
       <span className="meta">
         <span aria-hidden="true">–</span>
@@ -142,7 +159,10 @@ export function MealReport({ event }: { event: EventSummary }) {
     );
   const badge = (p: Diner) => {
     const s = statusOf.get(p.id)!;
-    return <Badge tone={s === 'all' ? 'success' : s === 'some' ? 'warning' : 'error'}>{chosen.length > 2 && s === 'some' ? `Ate ${eatenCount(p)} of ${chosen.length}` : labels[s]}</Badge>;
+    if (s === 'left') return <Badge>{labels.left}</Badge>;
+    const due = dueOf(p).length;
+    const text = due < chosen.length ? `Ate ${eatenCount(p)} of ${due}, then left` : chosen.length > 2 && s === 'some' ? `Ate ${eatenCount(p)} of ${chosen.length}` : labels[s];
+    return <Badge tone={s === 'all' ? 'success' : s === 'some' ? 'warning' : 'error'}>{text}</Badge>;
   };
 
   // Who has and hasn't eaten, for each role and weekend role.
@@ -193,6 +213,7 @@ export function MealReport({ event }: { event: EventSummary }) {
           { label: twoWay ? 'Eaten' : labels.all, value: counts.all, tone: 'success', pressed: show === 'all', onPress: () => pick('all') },
           ...(twoWay ? [] : [{ label: labels.some, value: counts.some, tone: counts.some ? ('warning' as const) : undefined, pressed: show === 'some', onPress: () => pick('some') }]),
           { label: labels.none, value: counts.none, tone: counts.none ? ('error' as const) : 'success', pressed: show === 'none', onPress: () => pick('none') },
+          ...(anyLeft ? [{ label: labels.left, value: counts.left, pressed: show === 'left', onPress: () => pick('left'), hint: 'Left camp before these meals' }] : []),
           { label: 'People', value: inRole.length, pressed: show === 'everyone', onPress: () => setShow('everyone') },
         ]}
       />
@@ -220,6 +241,11 @@ export function MealReport({ event }: { event: EventSummary }) {
                 <th scope="col" className="cell-num">
                   {labels.none}
                 </th>
+                {anyLeft && (
+                  <th scope="col" className="cell-num">
+                    {labels.left}
+                  </th>
+                )}
                 <th scope="col" className="cell-num">
                   People
                 </th>
@@ -256,6 +282,7 @@ export function MealReport({ event }: { event: EventSummary }) {
                     <td className="cell-num">{n('all')}</td>
                     {!twoWay && <td className="cell-num">{n('some')}</td>}
                     <td className="cell-num">{n('none') ? <strong>{n('none')}</strong> : 0}</td>
+                    {anyLeft && <td className="cell-num">{n('left')}</td>}
                     <td className="cell-num">{b.list.length}</td>
                   </tr>
                 );
@@ -394,7 +421,7 @@ export function MealReport({ event }: { event: EventSummary }) {
                           {p.name}
                         </Link>
                         <span className="row-meta">
-                          {[roleWord(p.kind), p.weekendRole || null, chosen.length > 1 ? chosen.filter((m) => !p.ate.includes(m.id)).map((m) => `missed ${m.name}`).join(', ') || null : null].filter(Boolean).join(' · ')}
+                          {[roleWord(p.kind), p.weekendRole || null, chosen.length > 1 ? chosen.filter((m) => !p.ate.includes(m.id) && dueOf(p).includes(m.id)).map((m) => `missed ${m.name}`).join(', ') || null : null].filter(Boolean).join(' · ')}
                         </span>
                       </span>
                       <span className="row-side">{badge(p)}</span>

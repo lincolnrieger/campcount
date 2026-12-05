@@ -77,6 +77,8 @@ const ACTIONS: Record<string, string> = {
   'signup.new_link': 'made a new sign-up link for',
   'roster.import': 'imported the roster',
   'registration.update': 'edited the details of',
+  'registration.left_camp': 'marked as left camp, not returning:',
+  'registration.returned': 'undid left camp for',
   'registration.add': 'added a person to the event:',
   'registration.request': 'sent a registration from the registration page',
   'registration.approve': 'approved the registration of',

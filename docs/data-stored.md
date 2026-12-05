@@ -18,6 +18,7 @@ their role, and optionally their weekend role (their job at camp).
 | Role: participant or leader | Lanyard word and colour, totals | Plain | 2 years |
 | Weekend role, like Catering or First Aid (optional) | Leader roster: their job for the whole camp | Plain | 2 years |
 | Status (active or withdrawn) | Running the camp | Plain | 2 years |
+| When they left camp for good, if they went home early (the time only, never why) | Not expecting them at later meals; close-out | Plain | 2 years |
 | Lanyard QR code and typed code | Scanning | Encrypted | Code disabled at 90 days, deleted at 2 years |
 | Spare lanyard QR code and typed code (no name, until linked to someone) | Giving a lanyard on the day | Encrypted | Deleted at 90 days |
 | Scans: who, where, when, in or out, which phone or staff member | Check-in and check-out | Personal | 2 years |

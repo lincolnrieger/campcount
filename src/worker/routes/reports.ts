@@ -192,7 +192,7 @@ reportRoutes.get('/meal-attendance', async (c) => {
     generatedAt: nowIso(),
     timezone: ev.timezone,
     meals,
-    people: people.map((p) => ({ id: p.id, name: p.name, participantId: p.participantId, kind: p.kind, weekendRole: p.weekendRole, ate: p.ate, firstAt: p.firstAt })),
+    people: people.map((p) => ({ id: p.id, name: p.name, participantId: p.participantId, kind: p.kind, weekendRole: p.weekendRole, ate: p.ate, firstAt: p.firstAt, leftAt: p.leftAt, expected: p.expected })),
   });
 });
 
@@ -325,17 +325,19 @@ reportRoutes.get('/exports/:name{[a-z-]+\\.csv}', async (c) => {
       const counted = meals.filter((m) => m.status === 'active');
       csv = toCsv(
         preamble,
-        ['Name', 'Participant ID', 'Role', 'Weekend role', ...counted.map((m) => m.name), 'Meals eaten', 'Meals missed'],
+        ['Name', 'Participant ID', 'Role', 'Weekend role', 'Left camp', ...counted.map((m) => m.name), 'Meals eaten', 'Meals missed'],
         people.map((p) => {
-          const ate = counted.filter((m) => p.ate.includes(m.id)).length;
+          const due = counted.filter((m) => p.expected.includes(m.id));
+          const ate = due.filter((m) => p.ate.includes(m.id)).length;
           return [
             `${p.firstName} ${p.lastName}`,
             p.participantId,
             p.kind === 'adult' ? 'Leader' : 'Participant',
             p.weekendRole,
-            ...counted.map((m) => (p.firstAt[m.id] ? localTime(p.firstAt[m.id]!, tz) : 'No')),
+            localTime(p.leftAt, tz),
+            ...counted.map((m) => (p.firstAt[m.id] ? localTime(p.firstAt[m.id]!, tz) : p.expected.includes(m.id) ? 'No' : 'Left camp')),
             ate,
-            counted.length - ate,
+            due.length - ate,
           ];
         }),
       );

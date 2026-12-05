@@ -104,8 +104,8 @@ describe('meal attendance', () => {
     expect(res.people.find((p: any) => p.id === hungry.id)).toMatchObject({ ate: [], kind: 'adult', weekendRole: 'Catering' });
 
     const csv = await (await api(`/events/${c.eventId}/exports/meal-attendance.csv`, { cookie: c.director.cookie })).text();
-    expect(csv).toContain('"Name","Participant ID","Role","Weekend role","Lunch","Dinner","Meals eaten","Meals missed"');
-    expect(csv).toMatch(/,"Leader","Catering","No","No","0","2"\r\n/);
+    expect(csv).toContain('"Name","Participant ID","Role","Weekend role","Left camp","Lunch","Dinner","Meals eaten","Meals missed"');
+    expect(csv).toMatch(/,"Leader","Catering","","No","No","0","2"\r\n/);
   });
 
   it('is for people who can see reports', async () => {
@@ -116,6 +116,63 @@ describe('meal attendance', () => {
     const meal = await createUser();
     await grant(meal.id, 'meal_leader', c.eventId);
     expect((await api(`/events/${c.eventId}/exports/meal-attendance.csv`, { cookie: meal.cookie })).status).toBe(403);
+  });
+});
+
+describe('left camp, not returning', () => {
+  it('records their departure, stops expecting them at later meals, and can be undone', async () => {
+    const c = await camp();
+    const reg = (await json(await api(`/events/${c.eventId}/registrations`, { cookie: c.director.cookie }))).registrations[0];
+    const card = await testEnv.DB.prepare(`SELECT token_hash FROM credentials WHERE registration_id = ? AND status = 'active'`).bind(reg.id).first<{ token_hash: string }>();
+    const token = (await Promise.all(c.tokens.map(async (t) => [t, await hashToken(t)] as const))).find(([, h]) => h === card!.token_hash)![0];
+    // On site and at kayaking; lunch was before they left, dinner after.
+    await scans(c.eventId, c.director.cookie, [
+      { type: 'site', id: null, token },
+      { type: 'activity', id: c.kayak, token },
+      { type: 'meal', id: c.lunch, token },
+    ]);
+    const now = Date.now();
+    await testEnv.DB.prepare(`UPDATE meal_services SET starts_at = ? WHERE id = ?`).bind(new Date(now - 3600_000).toISOString(), c.lunch).run();
+    const dinner = (await json(await api(`/events/${c.eventId}/meals`, { cookie: c.director.cookie, body: { name: 'Dinner' } }))).id as string;
+    await testEnv.DB.prepare(`UPDATE meal_services SET starts_at = ? WHERE id = ?`).bind(new Date(now + 3600_000).toISOString(), dinner).run();
+
+    const scanner = await createUser();
+    await grant(scanner.id, 'scanner', c.eventId);
+    expect((await api(`/events/${c.eventId}/registrations/${reg.id}/left`, { cookie: scanner.cookie, body: {} })).status).toBe(403);
+    const future = await api(`/events/${c.eventId}/registrations/${reg.id}/left`, { cookie: c.director.cookie, body: { at: new Date(now + 3 * 3600_000).toISOString() } });
+    expect(future.status).toBe(400);
+
+    const res = await json(
+      await api(`/events/${c.eventId}/registrations/${reg.id}/left`, { cookie: c.director.cookie, body: { at: new Date(now - 30 * 60_000).toISOString() } }),
+    );
+    expect(res.signedOut).toBe(2); // the gate and kayaking
+    expect((await api(`/events/${c.eventId}/registrations/${reg.id}/left`, { cookie: c.director.cookie, body: {} })).status).toBe(409);
+
+    const rec = await json(await api(`/events/${c.eventId}/reconciliation`, { cookie: c.director.cookie }));
+    expect(rec.items.filter((i: any) => i.kind === 'still_present')).toEqual([]);
+    const person = await json(await api(`/events/${c.eventId}/registrations/${reg.id}`, { cookie: c.director.cookie }));
+    expect(person.registration.leftAt).toBe(res.leftAt);
+    expect(person.where.site).toBe('off');
+
+    const att = await json(await api(`/events/${c.eventId}/meal-attendance?fresh`, { cookie: c.director.cookie }));
+    expect(att.people.find((p: any) => p.id === reg.id)).toMatchObject({ leftAt: res.leftAt, ate: [c.lunch], expected: [c.lunch] });
+    const live = await json(await api(`/events/${c.eventId}/live?fresh`, { cookie: c.director.cookie }));
+    expect(live.contexts.find((x: any) => x.key === `meal:${dinner}`).expected).toBe(2);
+    expect(live.contexts.find((x: any) => x.key === `meal:${c.lunch}`).expected).toBe(3);
+
+    const csv = await (await api(`/events/${c.eventId}/exports/meal-attendance.csv`, { cookie: c.director.cookie })).text();
+    expect(csv).toMatch(/"Left camp","Lunch","Dinner","Meals eaten","Meals missed"/);
+    expect(csv).toMatch(/,"Left camp","1","0"\r\n/);
+
+    // A scan after leaving still counts, with a warning.
+    const late = await scans(c.eventId, c.director.cookie, [{ type: 'meal', id: dinner, token }]);
+    expect(JSON.stringify(late)).toContain('Marked as left camp, not returning.');
+
+    expect((await api(`/events/${c.eventId}/registrations/${reg.id}/left`, { cookie: c.director.cookie, method: 'DELETE' })).status).toBe(200);
+    const back = await json(await api(`/events/${c.eventId}/registrations/${reg.id}`, { cookie: c.director.cookie }));
+    expect(back.registration.leftAt).toBeNull();
+    const actions = await testEnv.DB.prepare(`SELECT action FROM audit_log WHERE event_id = ? AND target_id = ? AND action LIKE 'registration.%' AND action <> 'registration.add' ORDER BY id`).bind(c.eventId, reg.id).all<{ action: string }>();
+    expect(actions.results.map((a) => a.action)).toEqual(['registration.left_camp', 'registration.returned']);
   });
 });
 

@@ -79,7 +79,7 @@ describe('scan snapshot', () => {
     const snap = JSON.parse(text);
     // Participant IDs (the typed codes) only go to people who can see the roster.
     expect(snap.people.every((p: any) => p.participantId === undefined)).toBe(true);
-    for (const p of snap.people) expect(Object.keys(p).sort()).toEqual(['booked', 'fullName', 'id', 'kind', 'name', 'state', 'withdrawn']);
+    for (const p of snap.people) expect(Object.keys(p).sort()).toEqual(['booked', 'fullName', 'id', 'kind', 'leftAt', 'name', 'state', 'withdrawn']);
     expect(snap.credentials[0].tokenHash).toMatch(/^[0-9a-f]{64}$/);
   });
 

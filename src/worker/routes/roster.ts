@@ -12,7 +12,7 @@ import { auditStatement } from '../services/audit';
 import { decryptToken, issueStatements } from '../services/credentials';
 import { can } from '../services/principal';
 import { getEventRow } from './events';
-import { loadEventModel, whereabouts } from '../services/reports';
+import { forgetDashboard, loadEventModel, whereabouts } from '../services/reports';
 import { roleStyle } from '../../shared/roles';
 import { addToRoster, guestNumber, toRosterRow } from '../services/rosterWrites';
 import { participantKey, seal, shortCodeKey } from '../lib/vault';
@@ -44,7 +44,7 @@ rosterRoutes.get('/registrations', async (c) => {
   const eventId = c.req.param('eventId')!;
   requirePermission(c, 'roster.view', { eventId });
   const { results } = await c.env.DB.prepare(
-    `SELECT r.id, p.participant_id, p.first_name, p.last_name, r.kind, r.status, r.weekend_role,
+    `SELECT r.id, p.participant_id, p.first_name, p.last_name, r.kind, r.status, r.weekend_role, r.left_at,
             (SELECT short_code FROM credentials cr WHERE cr.registration_id = r.id AND cr.status = 'active') AS short_code
        FROM registrations r JOIN people p ON p.id = r.person_id
       WHERE r.event_id = ?`,
@@ -62,6 +62,7 @@ rosterRoutes.get('/registrations', async (c) => {
       kind: r.kind,
       status: r.status,
       weekendRole: r.weekend_role ?? '',
+      leftAt: r.left_at ?? null,
       shortCode: r.short_code ? formatShortCode(r.short_code) : null,
     })),
   });
@@ -83,7 +84,7 @@ rosterRoutes.get('/registrations/:registrationId', async (c) => {
   const event = await getEventRow(c.env.DB, eventId);
   if (!event) throw notFound();
   const r = await c.env.DB.prepare(
-    `SELECT r.id, p.participant_id, p.first_name, p.last_name, r.kind, r.status, r.weekend_role, r.created_at, r.updated_at,
+    `SELECT r.id, p.participant_id, p.first_name, p.last_name, r.kind, r.status, r.weekend_role, r.left_at, r.created_at, r.updated_at,
             (SELECT short_code FROM credentials cr WHERE cr.registration_id = r.id AND cr.status = 'active') AS short_code
        FROM registrations r JOIN people p ON p.id = r.person_id WHERE r.id = ? AND r.event_id = ?`,
   )
@@ -129,6 +130,7 @@ rosterRoutes.get('/registrations/:registrationId', async (c) => {
       kind: r.kind,
       status: r.status,
       weekendRole: r.weekend_role ?? '',
+      leftAt: r.left_at ?? null,
       shortCode: r.short_code ? formatShortCode(r.short_code) : null,
     },
     weekendRoles: roles.results.map((x) => x.weekend_role).sort(compareText),
@@ -136,6 +138,8 @@ rosterRoutes.get('/registrations/:registrationId', async (c) => {
     duties,
     can: {
       edit: can(principal, 'roster.edit', { eventId }) && isEditable(event.status),
+      // Marking someone as gone home is for while the camp is running.
+      leave: can(principal, 'roster.edit', { eventId }) && event.status === 'open',
       cards: can(principal, 'credentials.manage', { eventId }),
     },
     where: whereabouts(model).get(id) ?? null,
@@ -234,6 +238,90 @@ rosterRoutes.patch('/registrations/:registrationId', async (c) => {
     if (String(err).includes('UNIQUE')) throw conflict('Someone else already has that participant ID.');
     throw err;
   }
+  return c.json({ ok: true });
+});
+
+// ---------------------------------------------------------------- left camp
+
+const LEFT_REASON = 'Left camp, not returning';
+
+/**
+ * Left camp and not coming back. Records their departure from the gate and
+ * signs them out of any activity they're still in (each an attributed scan),
+ * and from then on they aren't expected at meals and a scan shows a warning.
+ * Only the time is kept, never why.
+ */
+rosterRoutes.post('/registrations/:registrationId/left', async (c) => {
+  const eventId = c.req.param('eventId')!;
+  requirePermission(c, 'roster.edit', { eventId });
+  const user = requireUser(c);
+  const id = regParam(c.req.param('registrationId'));
+  const { at } = await parseBody(c, z.strictObject({ at: z.iso.datetime({ offset: true }).optional() }));
+  const event = await getEventRow(c.env.DB, eventId);
+  if (!event) throw notFound();
+  if (event.status !== 'open') throw conflict('People can only be marked as left while the camp is running.');
+  const reg = await c.env.DB.prepare(`SELECT status, left_at FROM registrations WHERE id = ? AND event_id = ?`).bind(id, eventId).first<{ status: string; left_at: string | null }>();
+  if (!reg) throw notFound();
+  if (reg.status !== 'active') throw conflict('They are withdrawn from this event.');
+  if (reg.left_at) throw conflict('Already marked as left camp.');
+  const now = nowIso();
+  const leftAt = at ? new Date(at).toISOString() : now;
+  if (Date.parse(leftAt) > Date.parse(now) + 5 * 60_000) throw badRequest("The time they left can't be in the future.");
+
+  const model = await loadEventModel(c.env.DB, eventId, event.feature_site === 1);
+  const statements: D1PreparedStatement[] = [];
+  for (const ctx of model.contexts) {
+    const tracks = ctx.type === 'site' || (ctx.rules.type === 'activity' && ctx.rules.trackSignOut);
+    const state = tracks ? model.replays.get(ctx.key)?.states.get(id) : undefined;
+    if (!state?.present) continue;
+    // Never at or before the sign-in it closes.
+    const outAt = state.lastAcceptedAt && state.lastAcceptedAt >= leftAt ? new Date(Date.parse(state.lastAcceptedAt) + 1000).toISOString() : leftAt;
+    statements.push(
+      c.env.DB.prepare(
+        `INSERT INTO scans (id, event_id, context_type, context_id, registration_id, direction, method, device_time, server_time,
+            device_id, actor_user_id, outcome, correction_reason)
+         VALUES (?, ?, ?, ?, ?, 'out', 'manual', ?, ?, 'left-camp', ?, 'accepted', ?)`,
+      ).bind(crypto.randomUUID(), eventId, ctx.type, ctx.id, id, outAt, now, user.userId, LEFT_REASON),
+    );
+  }
+  const signedOut = statements.length;
+  statements.push(
+    c.env.DB.prepare(`UPDATE registrations SET left_at = ?, updated_at = ? WHERE id = ?`).bind(leftAt, now, id),
+    auditStatement(c.env.DB, {
+      actor: { type: 'user', id: user.userId },
+      action: 'registration.left_camp',
+      eventId,
+      targetType: 'registration',
+      targetId: id,
+      detail: { signedOut },
+    }),
+  );
+  await c.env.DB.batch(statements);
+  forgetDashboard(eventId);
+  return c.json({ leftAt, signedOut });
+});
+
+/** Undo: they're back (or it was a mistake). Departures already recorded stay; correct them in the check-up if needed. */
+rosterRoutes.delete('/registrations/:registrationId/left', async (c) => {
+  const eventId = c.req.param('eventId')!;
+  requirePermission(c, 'roster.edit', { eventId });
+  const user = requireUser(c);
+  const id = regParam(c.req.param('registrationId'));
+  const event = await getEventRow(c.env.DB, eventId);
+  if (!event) throw notFound();
+  if (event.status !== 'open') throw conflict('People can only be changed while the camp is running.');
+  const res = await c.env.DB.batch([
+    c.env.DB.prepare(`UPDATE registrations SET left_at = NULL, updated_at = ? WHERE id = ? AND event_id = ? AND left_at IS NOT NULL`).bind(nowIso(), id, eventId),
+    auditStatement(c.env.DB, {
+      actor: { type: 'user', id: user.userId },
+      action: 'registration.returned',
+      eventId,
+      targetType: 'registration',
+      targetId: id,
+    }),
+  ]);
+  if (res[0]!.meta.changes === 0) throw notFound();
+  forgetDashboard(eventId);
   return c.json({ ok: true });
 });
 
