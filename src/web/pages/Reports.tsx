@@ -28,6 +28,7 @@ import {
   useToast,
 } from '../ui';
 import { useEvent } from './EventLayout';
+import { MealReport } from './MealReport';
 
 interface Item {
   kind: 'still_present' | 'review' | 'unknown_card';
@@ -49,10 +50,11 @@ const DESCRIPTION: Record<string, string> = {
   attendance: 'Every scan: time, place, scanned by',
   'activity-summary': 'Each activity: bookings, attendance, sign-outs',
   'meal-counts': 'Each meal: number served',
+  'meal-attendance': 'Each person: which meals they ate, with role and weekend role',
   site: 'Each person: arrived and left',
 };
 
-type Tab = 'checkup' | 'downloads' | 'quest';
+type Tab = 'checkup' | 'meals' | 'downloads' | 'quest';
 type Kind = 'all' | 'present' | 'check';
 
 const fail = (err: unknown) => (err instanceof ApiFailure ? err.message : 'No connection. Check your signal and try again.');
@@ -191,6 +193,8 @@ export function Reports() {
   const groups = [...new Set(shownItems.map((i) => i.contextKey))];
   const pickKind = (k: Kind) => setKind(kind === k ? 'all' : k);
   const exportCount = exports.data?.exports.length;
+  const showMeals = event.features.meals;
+  const shownTab: Tab = (tab === 'quest' && !event.features.sideQuest) || (tab === 'meals' && !showMeals) ? 'checkup' : tab;
 
   return (
     <>
@@ -198,15 +202,18 @@ export function Reports() {
       <div className="sections reports">
         <FilterTabs
           label="Reports"
-          value={tab === 'quest' && !event.features.sideQuest ? 'checkup' : tab}
+          value={shownTab}
           onChange={setTab}
           options={[
             { value: 'checkup', label: <>Check-up{items.length > 0 && <span className="tab-count">{items.length}</span>}</> },
+            ...(showMeals ? [{ value: 'meals' as const, label: 'Meals' }] : []),
             { value: 'downloads', label: <>Downloads{exportCount ? <span className="tab-count">{exportCount}</span> : null}</> },
           ]}
         />
 
-        {(tab === 'checkup' || (tab === 'quest' && !event.features.sideQuest)) && (
+        {shownTab === 'meals' && <MealReport event={event} />}
+
+        {shownTab === 'checkup' && (
           <div className="reports-checkup">
             <StatStrip
               items={[
@@ -354,7 +361,7 @@ export function Reports() {
           </div>
         )}
 
-        {tab === 'downloads' && (
+        {shownTab === 'downloads' && (
           <section className="section" aria-labelledby="downloads-heading">
             <div className="section-head section-head-start">
               <h2 id="downloads-heading">Downloads</h2>

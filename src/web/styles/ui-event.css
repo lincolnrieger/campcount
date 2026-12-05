@@ -683,3 +683,36 @@
   font-size: 1rem;
   line-height: 1;
 }
+
+/* ---------- Reports › Meals ---------- */
+.meal-report {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.meal-report-pick {
+  display: grid;
+  gap: var(--space-2);
+}
+.meal-breakdown {
+  display: grid;
+  gap: var(--space-2);
+}
+.meal-breakdown tr.is-selected {
+  background: var(--canvas);
+}
+.meal-report-select .select {
+  min-width: 12rem;
+}
+.meal-ate {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--success-fg);
+  white-space: nowrap;
+}
+.meal-report-table .table-group th {
+  background: var(--canvas);
+  color: var(--ink);
+  border-top: var(--border-width) solid var(--divider);
+}
