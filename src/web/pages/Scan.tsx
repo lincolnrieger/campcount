@@ -123,6 +123,12 @@ export function Scan() {
   const [sheet, setSheet] = useState<'none' | 'change' | 'settings' | 'code'>('none');
   const [direction, setDirection] = useState<Direction>('in');
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  /** Counts results, so the flash replays even when the same person is scanned twice. */
+  const [flash, setFlash] = useState(0);
+  const show = useCallback((result: Feedback) => {
+    setFeedback(result);
+    setFlash((n) => n + 1);
+  }, []);
   const [camera, setCamera] = useState<'off' | 'starting' | 'on' | 'denied' | 'unavailable'>('off');
   const [sound, setSoundState] = useState(soundOn);
   const setSound = (v: boolean) => {
@@ -141,13 +147,13 @@ export function Scan() {
     async (input: ScanInput) => {
       try {
         const result = await session.record(input, direction);
-        setFeedback(result);
+        show(result);
         signal(result.tone, sound);
       } catch {
         // A scan is already being processed, or the list is still loading.
       }
     },
-    [session, direction, sound],
+    [session, direction, sound, show],
   );
   useEffect(() => {
     recordRef.current = record;
@@ -334,7 +340,27 @@ export function Scan() {
     try {
       const result = await session.record({ kind: 'manual', registrationId: p.id }, 'in');
       signal(result.tone, sound);
-      setFeedback(result);
+      show(result);
+      if (result.tone !== 'ok') backToCamera();
+      else toast(`${name}: ${result.title}`);
+    } catch {
+      // The list is still loading.
+    }
+  };
+
+  /** Sign someone out from the list (no lanyard), where this place tracks who leaves. */
+  const checkOut = async (p: SnapshotPerson) => {
+    const name = p.fullName ?? p.name;
+    const ok = await confirm({
+      title: ctx.type === 'site' ? `Mark ${name} as leaving?` : `Check out ${name}?`,
+      body: <p>For someone without their lanyard.</p>,
+      confirm: ctx.type === 'site' ? 'Leaving' : 'Check out',
+    });
+    if (!ok) return;
+    try {
+      const result = await session.record({ kind: 'manual', registrationId: p.id }, 'out');
+      signal(result.tone, sound);
+      show(result);
       if (result.tone !== 'ok') backToCamera();
       else toast(`${name}: ${result.title}`);
     } catch {
@@ -396,8 +422,9 @@ export function Scan() {
               </div>
             )}
             {camera === 'on' && <span className="viewfinder-guide" aria-hidden="true" />}
+            {feedback && flash > 0 && <span key={flash} className={`viewfinder-flash viewfinder-flash-${feedback.tone}`} aria-hidden="true" />}
           </div>
-          <ScanResult feedback={feedback} />
+          <ScanResult key={flash} feedback={feedback} />
           <Button className="scanner-big scanner-people-btn" block onClick={() => setView('people')}>
             <Icon name="search" size={24} />
             <span>{words.not}</span>
@@ -412,6 +439,7 @@ export function Scan() {
             words={words}
             onCheckIn={(p) => void checkIn(p)}
             onUndo={ctx.type === 'site' ? undefined : (p) => void removePerson(p)}
+            onCheckOut={ctx.type === 'activity' && twoWay ? (p) => void checkOut(p) : undefined}
             onTypeCode={() => setSheet('code')}
             onAddToCome={
               ctx.type === 'activity' && ctx.id && !station && eventSummary?.permissions.includes('activity.bookings')
@@ -565,6 +593,7 @@ function PeopleList({
   words,
   onCheckIn,
   onUndo,
+  onCheckOut,
   onTypeCode,
   onAddToCome,
 }: {
@@ -573,6 +602,8 @@ function PeopleList({
   words: Words;
   onCheckIn: (p: SnapshotPerson) => void;
   onUndo?: (p: SnapshotPerson) => void;
+  /** Sign someone out who's here now (activities that track who leaves). */
+  onCheckOut?: (p: SnapshotPerson) => void;
   onTypeCode: () => void;
   /** Add people to this activity's "to come" list (needs signal: it opens the activity's page). */
   onAddToCome?: () => void;
@@ -638,10 +669,19 @@ function PeopleList({
                   <Button kind="primary" className="scanner-person-btn" onClick={() => onCheckIn(p)} aria-label={`${words.action}: ${name(p)}`}>
                     {words.action}
                   </Button>
-                ) : onUndo ? (
-                  <Button className="scanner-person-btn" onClick={() => onUndo(p)} aria-label={`Undo: ${name(p)}`}>
-                    Undo
-                  </Button>
+                ) : onUndo || onCheckOut ? (
+                  <span className="scanner-person-actions">
+                    {onCheckOut && states.get(p.id)?.present && (
+                      <Button kind="primary" className="scanner-person-btn" onClick={() => onCheckOut(p)} aria-label={`Check out: ${name(p)}`}>
+                        Check out
+                      </Button>
+                    )}
+                    {onUndo && (
+                      <Button className="scanner-person-btn" onClick={() => onUndo(p)} aria-label={`Undo: ${name(p)}`}>
+                        Undo
+                      </Button>
+                    )}
+                  </span>
                 ) : (
                   <Icon name="check" size={24} label={words.done} />
                 )}
