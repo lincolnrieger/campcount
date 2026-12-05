@@ -6,7 +6,7 @@ import { parseBody, requirePermission, requireUser } from '../context';
 import { badRequest, conflict, notFound } from '../lib/errors';
 import { nowIso } from '../lib/time';
 import { auditStatement } from '../services/audit';
-import { devices, loadEventModel, loadEventModelForDashboard, localTime, openItems, summarise, toCsv, whereabouts } from '../services/reports';
+import { devices, loadEventModel, loadEventModelForDashboard, localTime, mealAttendance, openItems, summarise, toCsv, whereabouts } from '../services/reports';
 import { can } from '../services/principal';
 import type { EventRow } from './events';
 import { getEventRow } from './events';
@@ -181,6 +181,21 @@ reportRoutes.get('/whereabouts', async (c) => {
   return c.json({ generatedAt: nowIso(), timezone: ev.timezone, siteTracked: ev.feature_site === 1, people, activities });
 });
 
+/** Who has and hasn't eaten: every active person with the meals they were recorded at. */
+reportRoutes.get('/meal-attendance', async (c) => {
+  const eventId = c.req.param('eventId')!;
+  requirePermission(c, 'reports.view', { eventId });
+  const ev = await event(c, eventId);
+  const model = await loadEventModelForDashboard(c.env.DB, eventId, false, c.req.query('fresh') !== undefined);
+  const { meals, people } = mealAttendance(model);
+  return c.json({
+    generatedAt: nowIso(),
+    timezone: ev.timezone,
+    meals,
+    people: people.map((p) => ({ id: p.id, name: p.name, participantId: p.participantId, kind: p.kind, weekendRole: p.weekendRole, ate: p.ate, firstAt: p.firstAt })),
+  });
+});
+
 reportRoutes.get('/reconciliation', async (c) => {
   const eventId = c.req.param('eventId')!;
   requirePermission(c, 'reports.view', { eventId });
@@ -236,6 +251,7 @@ const EXPORTS: Record<string, { permission: Permission; label: string }> = {
   attendance: { permission: 'reports.export', label: 'All scans' },
   'activity-summary': { permission: 'reports.export', label: 'Activity summary' },
   'meal-counts': { permission: 'reports.export', label: 'Meal counts' },
+  'meal-attendance': { permission: 'reports.export', label: 'Who ate each meal' },
   site: { permission: 'reports.export', label: 'Arrivals and departures' },
 };
 
@@ -303,6 +319,25 @@ reportRoutes.get('/exports/:name{[a-z-]+\\.csv}', async (c) => {
         preamble,
         ['Meal', 'Status', 'Served (recorded)', 'On roster (expected)', 'Not recorded', 'Repeat scans ignored'],
         s.map((x) => [x.name, x.status, x.people, x.expected, (x.expected ?? 0) - x.people, x.duplicates]),
+      );
+    } else if (name === 'meal-attendance') {
+      const { meals, people } = mealAttendance(model);
+      const counted = meals.filter((m) => m.status === 'active');
+      csv = toCsv(
+        preamble,
+        ['Name', 'Participant ID', 'Role', 'Weekend role', ...counted.map((m) => m.name), 'Meals eaten', 'Meals missed'],
+        people.map((p) => {
+          const ate = counted.filter((m) => p.ate.includes(m.id)).length;
+          return [
+            `${p.firstName} ${p.lastName}`,
+            p.participantId,
+            p.kind === 'adult' ? 'Leader' : 'Participant',
+            p.weekendRole,
+            ...counted.map((m) => (p.firstAt[m.id] ? localTime(p.firstAt[m.id]!, tz) : 'No')),
+            ate,
+            counted.length - ate,
+          ];
+        }),
       );
     } else {
       const site = model.replays.get('site:');

@@ -78,6 +78,47 @@ describe('live dashboard', () => {
   });
 });
 
+describe('meal attendance', () => {
+  it('lists who ate which meal, with role and weekend role, counting repeat scans once', async () => {
+    const c = await camp();
+    const dinner = (await json(await api(`/events/${c.eventId}/meals`, { cookie: c.director.cookie, body: { name: 'Dinner' } }))).id as string;
+    await scans(c.eventId, c.director.cookie, [
+      { type: 'meal', id: c.lunch, token: c.tokens[0]! },
+      { type: 'meal', id: c.lunch, token: c.tokens[0]! },
+      { type: 'meal', id: dinner, token: c.tokens[0]! },
+      { type: 'meal', id: c.lunch, token: c.tokens[1]! },
+    ]);
+    const first = await json(await api(`/events/${c.eventId}/meal-attendance`, { cookie: c.director.cookie }));
+    expect(first.meals.map((m: any) => [m.name, m.served])).toEqual([
+      ['Lunch', 2],
+      ['Dinner', 1],
+    ]);
+    const ateBoth = first.people.find((p: any) => p.ate.length === 2);
+    expect(ateBoth.ate).toEqual([c.lunch, dinner]);
+    expect(Object.keys(ateBoth.firstAt).sort()).toEqual([c.lunch, dinner].sort());
+    expect(first.people.filter((p: any) => p.ate.length === 1).map((p: any) => p.ate)).toEqual([[c.lunch]]);
+    const hungry = first.people.find((p: any) => p.ate.length === 0);
+
+    await testEnv.DB.prepare(`UPDATE registrations SET kind = 'adult', weekend_role = 'Catering' WHERE id = ?`).bind(hungry.id).run();
+    const res = await json(await api(`/events/${c.eventId}/meal-attendance?fresh`, { cookie: c.director.cookie }));
+    expect(res.people.find((p: any) => p.id === hungry.id)).toMatchObject({ ate: [], kind: 'adult', weekendRole: 'Catering' });
+
+    const csv = await (await api(`/events/${c.eventId}/exports/meal-attendance.csv`, { cookie: c.director.cookie })).text();
+    expect(csv).toContain('"Name","Participant ID","Role","Weekend role","Lunch","Dinner","Meals eaten","Meals missed"');
+    expect(csv).toMatch(/,"Leader","Catering","No","No","0","2"\r\n/);
+  });
+
+  it('is for people who can see reports', async () => {
+    const c = await camp();
+    const scanner = await createUser();
+    await grant(scanner.id, 'scanner', c.eventId);
+    expect((await api(`/events/${c.eventId}/meal-attendance`, { cookie: scanner.cookie })).status).toBe(403);
+    const meal = await createUser();
+    await grant(meal.id, 'meal_leader', c.eventId);
+    expect((await api(`/events/${c.eventId}/exports/meal-attendance.csv`, { cookie: meal.cookie })).status).toBe(403);
+  });
+});
+
 describe('reconciliation and close-out', () => {
   it('lists people still signed in and lets a director sign them out with a reason', async () => {
     const c = await camp();

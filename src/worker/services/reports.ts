@@ -16,6 +16,7 @@ export interface ReportContext {
   status: string;
   rules: ContextRules;
   capacity: number | null;
+  startsAt: string | null;
 }
 
 export interface ReportPerson {
@@ -25,6 +26,8 @@ export interface ReportPerson {
   lastName: string;
   participantId: string;
   kind: string;
+  /** The job they hold for the whole camp (Catering, First Aid…); '' when none. */
+  weekendRole: string;
   status: string;
 }
 
@@ -87,7 +90,7 @@ export async function loadEventModel(db: D1Database, eventId: string, includeSit
     db.prepare(`SELECT * FROM meal_services WHERE event_id = ? ORDER BY starts_at IS NULL, starts_at, created_at`).bind(eventId).all<Record<string, any>>(),
     db
       .prepare(
-        `SELECT r.id, p.first_name, p.last_name, p.participant_id, r.kind, r.status
+        `SELECT r.id, p.first_name, p.last_name, p.participant_id, r.kind, r.status, r.weekend_role
            FROM registrations r JOIN people p ON p.id = r.person_id WHERE r.event_id = ?`,
       )
       .bind(eventId)
@@ -107,8 +110,8 @@ export async function loadEventModel(db: D1Database, eventId: string, includeSit
   ]);
 
   const contexts: ReportContext[] = [
-    ...(includeSite ? [{ key: 'site:', type: 'site' as const, id: null, name: 'On site', status: 'active', rules: { type: 'site' as const }, capacity: null }] : []),
-    ...meals.results.map((m) => ({ key: `meal:${m.id}`, type: 'meal' as const, id: m.id, name: m.name, status: m.status, rules: { type: 'meal' as const }, capacity: null })),
+    ...(includeSite ? [{ key: 'site:', type: 'site' as const, id: null, name: 'On site', status: 'active', rules: { type: 'site' as const }, capacity: null, startsAt: null }] : []),
+    ...meals.results.map((m) => ({ key: `meal:${m.id}`, type: 'meal' as const, id: m.id, name: m.name, status: m.status, rules: { type: 'meal' as const }, capacity: null, startsAt: (m.starts_at as string | null) ?? null })),
     ...activities.results.map((a) => ({
       key: `activity:${a.id}`,
       type: 'activity' as const,
@@ -116,6 +119,7 @@ export async function loadEventModel(db: D1Database, eventId: string, includeSit
       name: a.name,
       status: a.status,
       capacity: a.capacity,
+      startsAt: (a.starts_at as string | null) ?? null,
       rules: {
         type: 'activity' as const,
         capacity: a.capacity,
@@ -137,6 +141,7 @@ export async function loadEventModel(db: D1Database, eventId: string, includeSit
         lastName: p.last_name!,
         participantId: p.participant_id!,
         kind: p.kind!,
+        weekendRole: p.weekend_role ?? '',
         status: p.status!,
       },
     ]),
@@ -208,6 +213,66 @@ export function summarise(model: EventModel) {
     },
     contexts,
   };
+}
+
+export interface MealAttendanceMeal {
+  id: string;
+  name: string;
+  startsAt: string | null;
+  status: string;
+  /** Different people recorded as served. */
+  served: number;
+}
+
+export interface MealAttendancePerson {
+  id: string;
+  name: string;
+  firstName: string;
+  lastName: string;
+  participantId: string;
+  kind: string;
+  weekendRole: string;
+  /** Ids of the meals they were recorded at (accepted scans only). */
+  ate: string[];
+  /** When each of those meals was first recorded, by meal id. */
+  firstAt: Record<string, string>;
+}
+
+/**
+ * Who ate which meal: every active person on the roster with the meals they
+ * were recorded at. Built from the same replay as the counts, so a repeat
+ * scan, a corrected scan or a cancelled card never counts.
+ */
+export function mealAttendance(model: EventModel): { meals: MealAttendanceMeal[]; people: MealAttendancePerson[] } {
+  const mealCtx = model.contexts.filter((c) => c.type === 'meal');
+  const people = new Map<string, MealAttendancePerson>();
+  for (const p of model.people.values()) {
+    if (p.status !== 'active') continue;
+    people.set(p.id, { id: p.id, name: p.name, firstName: p.firstName, lastName: p.lastName, participantId: p.participantId, kind: p.kind, weekendRole: p.weekendRole, ate: [], firstAt: {} });
+  }
+  const meals: MealAttendanceMeal[] = [];
+  for (const ctx of mealCtx) {
+    const r = model.replays.get(ctx.key)!;
+    let served = 0;
+    for (const [id, s] of r.states) {
+      if (s.visits === 0) continue;
+      served++;
+      const person = people.get(id);
+      if (!person) continue;
+      person.ate.push(ctx.id!);
+    }
+    // The first accepted scan is when they were served.
+    for (const scan of model.scans) {
+      if (scan.contextKey !== ctx.key || !scan.registrationId || scan.voided) continue;
+      if (r.outcomes.get(scan.id)?.outcome !== 'accepted') continue;
+      const person = people.get(scan.registrationId);
+      if (!person) continue;
+      const prev = person.firstAt[ctx.id!];
+      if (!prev || scan.deviceTime < prev) person.firstAt[ctx.id!] = scan.deviceTime;
+    }
+    meals.push({ id: ctx.id!, name: ctx.name, startsAt: ctx.startsAt, status: ctx.status, served });
+  }
+  return { meals, people: [...people.values()].sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName)) };
 }
 
 export interface OpenItem {
