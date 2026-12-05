@@ -14,6 +14,25 @@ import { leaderboard } from '../services/sideQuest';
 
 export const reportRoutes = new Hono<AppEnv>();
 
+/** Early pickup notes on the camp, by person. */
+async function pickupNotes(db: D1Database, eventId: string) {
+  const { results } = await db
+    .prepare(`SELECT registration_id, body, due_at FROM person_notes WHERE event_id = ? AND kind = 'pickup' ORDER BY due_at IS NULL, due_at, created_at`)
+    .bind(eventId)
+    .all<{ registration_id: string; body: string; due_at: string | null }>();
+  const by = new Map<string, typeof results>();
+  for (const n of results) by.set(n.registration_id, [...(by.get(n.registration_id) ?? []), n]);
+  return by;
+}
+
+async function withdrawnTimes(db: D1Database, eventId: string) {
+  const { results } = await db
+    .prepare(`SELECT id, withdrawn_at FROM registrations WHERE event_id = ? AND status = 'withdrawn'`)
+    .bind(eventId)
+    .all<{ id: string; withdrawn_at: string | null }>();
+  return new Map(results.map((r) => [r.id, r.withdrawn_at]));
+}
+
 async function event(c: AppContext, eventId: string): Promise<EventRow> {
   const row = await getEventRow(c.env.DB, eventId);
   if (!row) throw notFound();
@@ -253,6 +272,8 @@ const EXPORTS: Record<string, { permission: Permission; label: string }> = {
   'meal-counts': { permission: 'reports.export', label: 'Meal counts' },
   'meal-attendance': { permission: 'reports.export', label: 'Who ate each meal' },
   site: { permission: 'reports.export', label: 'Arrivals and departures' },
+  'left-withdrawn': { permission: 'reports.export', label: 'Left camp and withdrawn' },
+  notes: { permission: 'reports.export', label: 'Notes and early pickups' },
 };
 
 reportRoutes.get('/exports', (c) => {
@@ -338,6 +359,49 @@ reportRoutes.get('/exports/:name{[a-z-]+\\.csv}', async (c) => {
             ...counted.map((m) => (p.firstAt[m.id] ? localTime(p.firstAt[m.id]!, tz) : p.expected.includes(m.id) ? 'No' : 'Left camp')),
             ate,
             due.length - ate,
+          ];
+        }),
+      );
+    } else if (name === 'left-withdrawn') {
+      const pickups = await pickupNotes(c.env.DB, eventId);
+      const gone = [...model.people.values()]
+        .filter((p) => p.status === 'withdrawn' || p.leftAt)
+        .sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName));
+      const withdrawnAt = await withdrawnTimes(c.env.DB, eventId);
+      csv = toCsv(
+        preamble,
+        ['Name', 'Participant ID', 'Role', 'Status', 'When', 'Early pickup notes'],
+        gone.map((p) => [
+          `${p.firstName} ${p.lastName}`,
+          p.participantId,
+          p.kind === 'adult' ? 'Leader' : 'Participant',
+          p.status === 'withdrawn' ? 'Withdrawn' : 'Left camp, not returning',
+          localTime(p.status === 'withdrawn' ? (withdrawnAt.get(p.id) ?? null) : p.leftAt, tz),
+          (pickups.get(p.id) ?? []).map((n) => [n.due_at ? localTime(n.due_at, tz) : '', n.body].filter(Boolean).join(': ')).join('; '),
+        ]),
+      );
+    } else if (name === 'notes') {
+      const { results } = await c.env.DB.prepare(
+        `SELECT n.registration_id, n.kind, n.body, n.due_at, n.done_at, n.created_at, u.display_name AS author
+           FROM person_notes n LEFT JOIN users u ON u.id = n.created_by WHERE n.event_id = ? ORDER BY n.created_at`,
+      )
+        .bind(eventId)
+        .all<{ registration_id: string; kind: string; body: string; due_at: string | null; done_at: string | null; created_at: string; author: string | null }>();
+      csv = toCsv(
+        preamble,
+        ['Name', 'Participant ID', 'Role', 'Type', 'Note', 'Pickup time', 'Sorted', 'Added', 'Added by'],
+        results.map((n) => {
+          const p = model.people.get(n.registration_id);
+          return [
+            p ? `${p.firstName} ${p.lastName}` : '',
+            p?.participantId ?? '',
+            p?.kind === 'adult' ? 'Leader' : 'Participant',
+            n.kind === 'pickup' ? 'Early pickup' : 'Note',
+            n.body,
+            localTime(n.due_at, tz),
+            n.done_at ? localTime(n.done_at, tz) : 'No',
+            localTime(n.created_at, tz),
+            n.author ?? '',
           ];
         }),
       );

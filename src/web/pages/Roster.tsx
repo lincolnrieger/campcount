@@ -214,6 +214,8 @@ export function Roster() {
     <>
       {r.status === 'withdrawn' && <Badge>Withdrawn</Badge>}
       {r.status === 'active' && r.leftAt && <Badge>Not returning</Badge>}
+      {r.status === 'active' && !r.leftAt && (r.openPickups ?? 0) > 0 && <Badge tone="warning">Early pickup</Badge>}
+      {(r.openNotes ?? 0) - (r.openPickups ?? 0) > 0 && <Badge>{plural((r.openNotes ?? 0) - (r.openPickups ?? 0), 'note')}</Badge>}
       {r.status === 'active' && !r.shortCode && <Badge tone="warning">No lanyard</Badge>}
     </>
   );

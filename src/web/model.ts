@@ -65,7 +65,12 @@ export interface Registration {
   status: 'active' | 'withdrawn';
   /** When they left camp for good (gone home); null if they haven't. */
   leftAt?: string | null;
+  /** When they were withdrawn; null if they're on the event (or it's from before this was kept). */
+  withdrawnAt?: string | null;
   shortCode: string | null;
+  /** Notes not ticked off yet, and how many of them are early pickups. */
+  openNotes?: number;
+  openPickups?: number;
 }
 
 /** Where someone is right now. */

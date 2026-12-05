@@ -12,6 +12,8 @@ import { useApi } from '../useApi';
 import { Badge, Banner, Button, ButtonLink, Choice, Field, Icon, LoadError, Loading, Menu, PageHeader, Section, Sheet, SkeletonHeader, SkeletonRows, useConfirm, useToast } from '../ui';
 import type { MenuItem, Tone } from '../ui';
 import { useEvent } from './EventLayout';
+import { NOTE_KIND, NoteBadges, NoteForm, whenLabel } from '../components/Notes';
+import type { Note, NoteInput } from '../components/Notes';
 
 interface PersonData {
   registration: {
@@ -28,6 +30,8 @@ interface PersonData {
     leftAt: string | null;
     shortCode: string | null;
   };
+  /** Notes leaders have added: early pickups first, then newest first. */
+  notes: Note[];
   /** Weekend roles already in use at this camp, to suggest. */
   weekendRoles: string[];
   /** Leader roster duties they're on, soonest first. */
@@ -152,6 +156,8 @@ export function Person() {
   const toast = useToast();
   const confirm = useConfirm();
   const [leavingSheet, setLeavingSheet] = useState(false);
+  /** The note being written: a new one (of a kind) or one being changed. */
+  const [noteSheet, setNoteSheet] = useState<{ kind: NoteInput['kind'] } | { note: Note } | null>(null);
   const path = `/events/${event.id}/registrations/${registrationId}`;
   const { data, error, loading, reload } = useApi<PersonData>(path);
   const fromHome = (location.state as { from?: string } | null)?.from === 'home';
@@ -273,6 +279,39 @@ export function Person() {
     }
   }
 
+  async function saveNote(input: NoteInput) {
+    if (noteSheet && 'note' in noteSheet) {
+      await api(`/events/${event.id}/notes/${noteSheet.note.id}`, { method: 'PATCH', body: { body: input.body, dueAt: input.dueAt } });
+      toast('Note saved');
+    } else {
+      await api(`${path}/notes`, { body: input });
+      toast(input.kind === 'pickup' ? 'Early pickup added' : 'Note added');
+    }
+    setNoteSheet(null);
+    await reload();
+  }
+
+  async function tickNote(n: Note, done: boolean) {
+    try {
+      await api(`/events/${event.id}/notes/${n.id}`, { method: 'PATCH', body: { done } });
+      await reload();
+    } catch (err) {
+      fail(err);
+    }
+  }
+
+  async function deleteNote(n: Note) {
+    const ok = await confirm({ title: `Delete this ${n.kind === 'pickup' ? 'early pickup' : 'note'}?`, body: <p>{n.body}</p>, confirm: 'Delete', danger: true });
+    if (!ok) return;
+    try {
+      await api(`/events/${event.id}/notes/${n.id}`, { method: 'DELETE' });
+      toast('Deleted');
+      await reload();
+    } catch (err) {
+      fail(err);
+    }
+  }
+
   async function restore() {
     try {
       await setStatus('active');
@@ -290,6 +329,8 @@ export function Person() {
     data.can.cards && r.shortCode && { label: 'Download lanyard', onSelect: () => void downloadCard() },
     data.can.cards && r.status === 'active' && !r.shortCode && { label: 'Issue lanyard', onSelect: () => void issueCard() },
     data.can.cards && r.shortCode && { label: 'Replace lanyard…', onSelect: () => void replaceCard() },
+    data.can.edit && { label: 'Add note…', onSelect: () => setNoteSheet({ kind: 'note' }) },
+    data.can.edit && { label: 'Add early pickup…', onSelect: () => setNoteSheet({ kind: 'pickup' }) },
     data.can.leave && r.status === 'active' && !r.leftAt && { label: 'Left camp, not returning…', onSelect: () => setLeavingSheet(true) },
     data.can.leave && r.status === 'active' && r.leftAt && { label: 'Undo not returning', onSelect: () => void undoLeft() },
     data.can.edit && (r.status === 'active' ? { label: 'Withdraw from event…', onSelect: () => void withdraw() } : { label: 'Restore to event', onSelect: () => void restore() }),
@@ -334,6 +375,7 @@ export function Person() {
             {r.weekendRole && <span>{r.weekendRole}</span>}
             {r.status === 'withdrawn' && <Badge tone="error">Withdrawn</Badge>}
             {r.status === 'active' && r.leftAt && <Badge tone="warning">Not returning</Badge>}
+            {data.notes.some((n) => n.kind === 'pickup' && !n.doneAt) && <Badge tone="warning">Early pickup</Badge>}
           </>
         }
         primary={
@@ -396,12 +438,85 @@ export function Person() {
         )}
       </Sheet>
 
+      <Sheet
+        open={!!noteSheet}
+        title={noteSheet && 'note' in noteSheet ? `Change ${noteSheet.note.kind === 'pickup' ? 'early pickup' : 'note'}` : `${fullName}: add a note`}
+        onClose={() => setNoteSheet(null)}
+      >
+        {noteSheet && (
+          <NoteForm
+            days={eventDays(event.startsOn, event.endsOn)}
+            tz={tz}
+            initial={'note' in noteSheet ? { kind: noteSheet.note.kind, body: noteSheet.note.body, dueAt: noteSheet.note.dueAt } : { kind: noteSheet.kind }}
+            editing={'note' in noteSheet}
+            submitLabel={'note' in noteSheet ? 'Save' : 'Add'}
+            onSubmit={saveNote}
+            onCancel={() => setNoteSheet(null)}
+          />
+        )}
+      </Sheet>
       <div className="columns person-columns">
         <div className="sections person-main">
           {data.where && (
             <section className="panel person-now" aria-label="Right now">
               <RightNow where={data.where} tz={tz} />
             </section>
+          )}
+
+          {(data.notes.length > 0 || data.can.edit) && (
+            <Section
+              title={data.notes.length ? `Notes (${data.notes.length})` : 'Notes'}
+              id="notes"
+              actions={
+                data.can.edit && (
+                  <span className="btn-row">
+                    <Button small kind="ghost" onClick={() => setNoteSheet({ kind: 'pickup' })}>
+                      Early pickup
+                    </Button>
+                    <Button small onClick={() => setNoteSheet({ kind: 'note' })}>
+                      <Icon name="plus" />
+                      Add note
+                    </Button>
+                  </span>
+                )
+              }
+            >
+              {data.notes.length === 0 ? (
+                <p className="meta">No notes. Add one for anything to remember, like a borrowed hat, or an early pickup.</p>
+              ) : (
+                <ul className="list">
+                  {data.notes.map((n) => (
+                    <li key={n.id} className={n.doneAt ? 'row person-row is-muted' : 'row person-row'}>
+                      <span className="row-main">
+                        <span className={n.doneAt ? 'row-title is-struck' : 'row-title'}>{n.body}</span>
+                        <span className="row-meta">
+                          {[n.kind === 'pickup' ? (n.dueAt ? `Pickup ${whenLabel(n.dueAt, tz)}` : 'Early pickup, no time set') : NOTE_KIND.note, `added ${whenLabel(n.createdAt, tz)}`, n.by && `by ${n.by}`]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                        <span className="badges">
+                          <NoteBadges note={n} />
+                        </span>
+                      </span>
+                      {data.can.edit && (
+                        <span className="row-side">
+                          <Menu
+                            label={`Options for note: ${n.body.slice(0, 40)}`}
+                            items={[
+                              n.doneAt
+                                ? { label: 'Mark as not sorted', onSelect: () => void tickNote(n, false) }
+                                : { label: n.kind === 'pickup' ? 'Mark as picked up' : 'Mark as sorted', onSelect: () => void tickNote(n, true) },
+                              { label: 'Change…', onSelect: () => setNoteSheet({ note: n }) },
+                              { label: 'Delete…', danger: true, onSelect: () => void deleteNote(n) },
+                            ]}
+                          />
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
           )}
 
           {(r.kind === 'adult' || r.weekendRole || data.duties.length > 0) && (
