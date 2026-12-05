@@ -29,6 +29,7 @@ import {
 } from '../ui';
 import { useEvent } from './EventLayout';
 import { MealReport } from './MealReport';
+import { GoneReport, NotesReport } from './NotesReport';
 
 interface Item {
   kind: 'still_present' | 'review' | 'unknown_card';
@@ -51,10 +52,12 @@ const DESCRIPTION: Record<string, string> = {
   'activity-summary': 'Each activity: bookings, attendance, sign-outs',
   'meal-counts': 'Each meal: number served',
   'meal-attendance': 'Each person: which meals they ate, with role and weekend role',
+  'left-withdrawn': 'Everyone who went home early or was withdrawn, with when and early pickup notes',
+  notes: 'Every note and early pickup: who, what, when, and whether it’s sorted',
   site: 'Each person: arrived and left',
 };
 
-type Tab = 'checkup' | 'meals' | 'downloads' | 'quest';
+type Tab = 'checkup' | 'meals' | 'gone' | 'notes' | 'downloads' | 'quest';
 type Kind = 'all' | 'present' | 'check';
 
 const fail = (err: unknown) => (err instanceof ApiFailure ? err.message : 'No connection. Check your signal and try again.');
@@ -194,7 +197,9 @@ export function Reports() {
   const pickKind = (k: Kind) => setKind(kind === k ? 'all' : k);
   const exportCount = exports.data?.exports.length;
   const showMeals = event.features.meals;
-  const shownTab: Tab = (tab === 'quest' && !event.features.sideQuest) || (tab === 'meals' && !showMeals) ? 'checkup' : tab;
+  const showPeople = can('roster.view');
+  const shownTab: Tab =
+    (tab === 'quest' && !event.features.sideQuest) || (tab === 'meals' && !showMeals) || ((tab === 'gone' || tab === 'notes') && !showPeople) ? 'checkup' : tab;
 
   return (
     <>
@@ -207,11 +212,19 @@ export function Reports() {
           options={[
             { value: 'checkup', label: <>Check-up{items.length > 0 && <span className="tab-count">{items.length}</span>}</> },
             ...(showMeals ? [{ value: 'meals' as const, label: 'Meals' }] : []),
+            ...(showPeople
+              ? [
+                  { value: 'gone' as const, label: 'Left & withdrawn' },
+                  { value: 'notes' as const, label: 'Notes' },
+                ]
+              : []),
             { value: 'downloads', label: <>Downloads{exportCount ? <span className="tab-count">{exportCount}</span> : null}</> },
           ]}
         />
 
         {shownTab === 'meals' && <MealReport event={event} />}
+        {shownTab === 'gone' && <GoneReport event={event} />}
+        {shownTab === 'notes' && <NotesReport event={event} canEdit={can('roster.edit') && (event.status === 'draft' || event.status === 'open')} />}
 
         {shownTab === 'checkup' && (
           <div className="reports-checkup">

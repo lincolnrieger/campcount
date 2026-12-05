@@ -12,6 +12,7 @@ import { auditStatement } from '../services/audit';
 import { decryptToken, issueStatements } from '../services/credentials';
 import { can } from '../services/principal';
 import { getEventRow } from './events';
+import { notesFor } from './notes';
 import { forgetDashboard, loadEventModel, whereabouts } from '../services/reports';
 import { roleStyle } from '../../shared/roles';
 import { addToRoster, guestNumber, toRosterRow } from '../services/rosterWrites';
@@ -44,8 +45,10 @@ rosterRoutes.get('/registrations', async (c) => {
   const eventId = c.req.param('eventId')!;
   requirePermission(c, 'roster.view', { eventId });
   const { results } = await c.env.DB.prepare(
-    `SELECT r.id, p.participant_id, p.first_name, p.last_name, r.kind, r.status, r.weekend_role, r.left_at,
-            (SELECT short_code FROM credentials cr WHERE cr.registration_id = r.id AND cr.status = 'active') AS short_code
+    `SELECT r.id, p.participant_id, p.first_name, p.last_name, r.kind, r.status, r.weekend_role, r.left_at, r.withdrawn_at,
+            (SELECT short_code FROM credentials cr WHERE cr.registration_id = r.id AND cr.status = 'active') AS short_code,
+            (SELECT COUNT(*) FROM person_notes n WHERE n.registration_id = r.id AND n.done_at IS NULL) AS open_notes,
+            (SELECT COUNT(*) FROM person_notes n WHERE n.registration_id = r.id AND n.kind = 'pickup' AND n.done_at IS NULL) AS open_pickups
        FROM registrations r JOIN people p ON p.id = r.person_id
       WHERE r.event_id = ?`,
   )
@@ -63,7 +66,11 @@ rosterRoutes.get('/registrations', async (c) => {
       status: r.status,
       weekendRole: r.weekend_role ?? '',
       leftAt: r.left_at ?? null,
+      withdrawnAt: r.withdrawn_at ?? null,
       shortCode: r.short_code ? formatShortCode(r.short_code) : null,
+      /** Notes not ticked off yet, and how many of them are early pickups. */
+      openNotes: Number(r.open_notes ?? 0),
+      openPickups: Number(r.open_pickups ?? 0),
     })),
   });
 });
@@ -84,7 +91,7 @@ rosterRoutes.get('/registrations/:registrationId', async (c) => {
   const event = await getEventRow(c.env.DB, eventId);
   if (!event) throw notFound();
   const r = await c.env.DB.prepare(
-    `SELECT r.id, p.participant_id, p.first_name, p.last_name, r.kind, r.status, r.weekend_role, r.left_at, r.created_at, r.updated_at,
+    `SELECT r.id, p.participant_id, p.first_name, p.last_name, r.kind, r.status, r.weekend_role, r.left_at, r.withdrawn_at, r.created_at, r.updated_at,
             (SELECT short_code FROM credentials cr WHERE cr.registration_id = r.id AND cr.status = 'active') AS short_code
        FROM registrations r JOIN people p ON p.id = r.person_id WHERE r.id = ? AND r.event_id = ?`,
   )
@@ -114,10 +121,11 @@ rosterRoutes.get('/registrations/:registrationId', async (c) => {
   )
     .bind(id)
     .all<{ id: string; name: string; starts_at: string | null; ends_at: string | null; source: string }>();
-  const [duties, roles] = await Promise.all([
+  const [duties, roles, notes] = await Promise.all([
     dutiesFor(c.env.DB, eventId, id),
     // The camp's weekend roles so far, to suggest when editing.
     c.env.DB.prepare(`SELECT DISTINCT weekend_role FROM registrations WHERE event_id = ? AND weekend_role <> ''`).bind(eventId).all<{ weekend_role: string }>(),
+    notesFor(c.env.DB, eventId, id),
   ]);
   const outcomeOf = (scanId: string, key: string) => model.replays.get(key)?.outcomes.get(scanId);
   return c.json({
@@ -131,8 +139,10 @@ rosterRoutes.get('/registrations/:registrationId', async (c) => {
       status: r.status,
       weekendRole: r.weekend_role ?? '',
       leftAt: r.left_at ?? null,
+      withdrawnAt: r.withdrawn_at ?? null,
       shortCode: r.short_code ? formatShortCode(r.short_code) : null,
     },
+    notes,
     weekendRoles: roles.results.map((x) => x.weekend_role).sort(compareText),
     // Leader roster duties they're on, soonest first.
     duties,
@@ -220,6 +230,12 @@ rosterRoutes.patch('/registrations/:registrationId', async (c) => {
         now,
         id,
       ),
+    );
+  }
+  if (input.status !== undefined) {
+    // When they were withdrawn, for Reports › Left and withdrawn. Restoring clears it.
+    statements.push(
+      c.env.DB.prepare(`UPDATE registrations SET withdrawn_at = CASE WHEN status = 'withdrawn' THEN COALESCE(withdrawn_at, ?) END WHERE id = ?`).bind(now, id),
     );
   }
   statements.push(

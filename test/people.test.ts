@@ -107,7 +107,7 @@ describe('a person on the event', () => {
     expect((await api(`${path}/dietary`, { cookie: c.manager.cookie, method: 'PUT', body: { entries: [] } })).status).toBe(404);
     const res = await json(await api(path, { cookie: c.manager.cookie }));
     expect(res.registration).toMatchObject({ displayName: `First${own} Q.`, kind: 'adult' });
-    expect(Object.keys(res.registration).sort()).toEqual(['displayName', 'firstName', 'id', 'kind', 'lastName', 'leftAt', 'participantId', 'shortCode', 'status', 'weekendRole']);
+    expect(Object.keys(res.registration).sort()).toEqual(['displayName', 'firstName', 'id', 'kind', 'lastName', 'leftAt', 'participantId', 'shortCode', 'status', 'weekendRole', 'withdrawnAt']);
 
     const scanner = await createUser();
     await grant(scanner.id, 'scanner', c.eventId);

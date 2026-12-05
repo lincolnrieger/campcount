@@ -43,6 +43,7 @@ export async function runMaintenance(env: Env, now = nowIso()): Promise<{ sensit
       env.DB.prepare(`DELETE FROM side_quest_collections WHERE event_id = ?`).bind(id),
       // Spare cards carry live lanyard links: gone with the rest of the card secrets.
       env.DB.prepare(`DELETE FROM spare_cards WHERE event_id = ?`).bind(id),
+      env.DB.prepare(`DELETE FROM person_notes WHERE event_id = ?`).bind(id),
       // Who asked for which song: goes with the other personal bits.
       env.DB.prepare(`DELETE FROM song_requests WHERE event_id = ?`).bind(id),
       env.DB.prepare(`UPDATE credentials SET token_ciphertext = '', status = 'revoked', revoked_at = COALESCE(revoked_at, ?) WHERE event_id = ?`).bind(now, id),
