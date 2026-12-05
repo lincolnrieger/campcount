@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CampCount 2026 Wrapped</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a year-in-review poster, warm and a bit giddy, numbers exact
+   IDEA a camp lanyard: each chapter is printed like a card off the CampCount lanyard sheet
+   PICTURE a hanging lanyard card whose QR code is the 45-day commit calendar
+   COLOUR campfire night: pine #0f2a22 ground, tent orange #ff6b3d, lanyard yellow #ffd23f, card white
+   TYPE Rubik 900 display + Rubik 400/500 text
+   LAYOUT hero: title and figures left, lanyard right; phone: title, lanyard, figures. Then full-width chapter bands */
+:root{color-scheme:dark;--bg:#0f2a22;--bg2:#143529;--ink:#f4f1e8;--mute:#a9bfb4;--or:#ff6b3d;--ye:#ffd23f;--card:#fbf8f0;--cink:#16201c;--line:#2a4a3e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:900;line-height:1.05;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h2{font-size:clamp(28px,4.4vw,44px)}
+p{margin:0}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding-block:clamp(36px,5vw,72px);padding-inline:max(5vw,16px)}
+.alt{background:var(--bg2)}
+.orange{background:var(--or);color:#1d0d06}
+.yellow{background:var(--ye);color:#231c02}
+.lede{color:var(--mute);max-width:60ch;margin-top:12px;font-size:17px}
+.orange .lede,.yellow .lede{color:inherit;opacity:.82}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(24px,4vw,56px);align-items:center}
+.hero h1{font-size:clamp(44px,7vw,84px)}
+.hero h1 span{display:block;color:var(--ye)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:22px 28px;margin-top:32px}
+.fig .n{font-size:clamp(32px,4vw,46px);font-weight:900;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fig .l{color:var(--mute);font-size:15px;margin-top:6px}
+.lan{display:flex;flex-direction:column;align-items:center}
+.strap{width:44px;height:90px;background:repeating-linear-gradient(135deg,var(--or) 0 14px,#e2552a 14px 28px);border-radius:0 0 4px 4px}
+.clip{width:34px;height:26px;border:5px solid #c9c4b6;border-top:0;border-radius:0 0 10px 10px;margin-top:-4px}
+.card{background:var(--card);color:var(--cink);border-radius:18px;width:min(100%,340px);padding:20px 22px 22px;box-shadow:0 18px 0 -6px #0a1d17;margin-top:-6px;transform-origin:50% -120px;animation:sway 6s ease-in-out infinite}
+@keyframes sway{0%,100%{transform:rotate(-1.6deg)}50%{transform:rotate(1.6deg)}}
+@media(prefers-reduced-motion:reduce){.card{animation:none}}
+.hole{width:56px;height:10px;border-radius:6px;background:var(--bg);margin:0 auto 16px}
+.sec{display:inline-block;background:var(--or);color:#fff;font-weight:700;font-size:13px;padding:3px 10px;border-radius:99px}
+.card h3{font-size:30px;margin-top:10px}
+.card .role{color:#5a665f;font-size:15px}
+.qr{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:16px;padding:10px;border:3px solid var(--cink);border-radius:10px}
+.qr i{aspect-ratio:1;border-radius:3px;background:#e6e1d4}
+.qr i.o{background:transparent}
+.qr .d1{background:#f7c6b2}.qr .d2{background:#ff9a74}.qr .d3{background:var(--or)}.qr .d4{background:#16201c}
+.qr-key{display:flex;justify-content:space-between;font-size:13px;color:#5a665f;margin-top:8px}
+.split{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(24px,4vw,56px);align-items:start}
+.log{list-style:none;margin:0;padding:0;border-top:2px solid currentColor}
+.log li{display:grid;grid-template-columns:4.2em minmax(0,1fr);gap:14px;padding:11px 0;border-bottom:1px solid color-mix(in srgb,currentColor 30%,transparent)}
+.log b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.big{font-size:clamp(64px,11vw,128px);font-weight:900;line-height:.9;letter-spacing:-.03em}
+.weeks{display:grid;gap:10px;margin-top:8px}
+.wk{display:grid;grid-template-columns:7.2em minmax(0,1fr) 2.4em;gap:12px;align-items:center}
+.wk .lab{font-size:15px;color:var(--mute);white-space:nowrap}
+.wk .bar{height:30px;background:var(--line);border-radius:6px;overflow:hidden}
+.wk .bar i{display:block;height:100%;background:var(--ye);border-radius:6px}
+.wk.top .bar i{background:var(--or)}
+.wk .v{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.hours{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;align-items:end;height:220px;margin-top:28px;border-bottom:2px solid currentColor}
+.hours i{display:block;background:color-mix(in srgb,currentColor 35%,transparent);border-radius:3px 3px 0 0}
+.hours i.pk{background:currentColor}
+.hlab{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));font-size:13px;margin-top:6px}
+.hlab span{grid-column:span 6}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-top:22px}
+.day{text-align:center}
+.day .col{height:120px;display:flex;align-items:flex-end;background:color-mix(in srgb,currentColor 10%,transparent);border-radius:8px;overflow:hidden}
+.day .col i{display:block;width:100%;background:currentColor;border-radius:8px}
+.day b{display:block;margin-top:6px;font-variant-numeric:tabular-nums}
+.day span{font-size:13px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,40px);margin-top:28px}
+.three>div{border-top:2px solid var(--ye);padding-top:14px}
+.three h3{font-size:22px}
+.three p{color:var(--mute);margin-top:8px}
+.files{list-style:none;margin:20px 0 0;padding:0}
+.files li{display:grid;grid-template-columns:minmax(0,1fr) 3em;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);align-items:center}
+.files code{font:500 15px/1.3 Rubik,sans-serif;overflow-wrap:anywhere}
+.files .fb{grid-column:1/-1;height:6px;background:var(--line);border-radius:3px;margin-top:6px}
+.files .fb i{display:block;height:100%;background:var(--or);border-radius:3px}
+.files b{text-align:right;font-variant-numeric:tabular-nums}
+.ship{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:16px;margin-top:26px}
+.tag{background:var(--card);color:var(--cink);border-radius:14px;padding:16px 18px;position:relative}
+.tag::before{content:"";position:absolute;top:10px;left:50%;width:36px;height:7px;margin-left:-18px;border-radius:4px;background:var(--bg2)}
+.tag h3{font-size:19px;margin-top:12px}
+.tag p{font-size:15px;color:#4d5952;margin-top:6px}
+.vs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:26px}
+.pair{display:flex;align-items:center;gap:10px;margin-top:10px}
+.pair .bar{flex:1;height:22px;border-radius:5px;background:color-mix(in srgb,currentColor 15%,transparent);overflow:hidden}
+.pair .bar i{display:block;height:100%;background:currentColor}
+.pair .k{width:5.4em;font-size:14px}
+.pair b{width:4.2em;text-align:right;font-variant-numeric:tabular-nums}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;color:var(--mute);font-size:14px}
+@media(max-width:820px){.hero,.split{grid-template-columns:minmax(0,1fr)}.lan{order:-1}.hero .txt{order:-2}.three{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.vs{grid-template-columns:minmax(0,1fr)}.wk{grid-template-columns:5.6em minmax(0,1fr) 2.2em}.hlab{font-size:12px}.day .col{height:90px}.strap{height:56px}}
+</style>
+</head>
+<body>
+
+<section class="band">
+  <div class="wrap hero">
+    <div class="txt">
+      <h1>CampCount<span>2026 Wrapped</span></h1>
+      <p class="lede">From a decision log on 23 October to the Left and withdrawn report at 1:31am on 6 December, here is how 45 days of building a camp operations platform added up.</p>
+      <div class="figs" id="figs"></div>
+    </div>
+    <div class="lan" aria-label="Lanyard card showing the commit calendar">
+      <div class="strap"></div>
+      <div class="clip"></div>
+      <div class="card">
+        <div class="hole"></div>
+        <span class="sec">Event team</span>
+        <h3>The builder</h3>
+        <div class="role">CampCount · 23 Oct to 6 Dec 2026</div>
+        <div class="qr" id="qr"></div>
+        <div class="qr-key"><span>One square a day, Mon to Sun. Darker means more commits.</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band orange">
+  <div class="wrap split">
+    <div>
+      <h2>Day one: the whole platform in 57 minutes</h2>
+      <p class="lede">On Friday 23 October, nine commits between 12:44 and 13:41 took CampCount from a decision log to scanning, dashboards and close-out. By mid-afternoon it was deploying and sending sign-in emails.</p>
+    </div>
+    <ol class="log" id="day1"></ol>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap split">
+    <div>
+      <h2>Late November was the big one</h2>
+      <p class="lede">23 to 29 November brought 60 commits, more than a third of the year. That week's Monday alone had 40, and 13 pull requests were merged that day.</p>
+      <div class="big" style="margin-top:28px;color:var(--ye)">40</div>
+      <p class="lede" style="margin-top:6px">commits on Monday 23 November, your busiest day: the full UI rework of the event area, the platform pages and the programme pages.</p>
+    </div>
+    <div>
+      <h3 style="font-size:20px">Commits each week</h3>
+      <div class="weeks" id="weeks"></div>
+    </div>
+  </div>
+</section>
+
+<section class="band yellow">
+  <div class="wrap">
+    <h2>Your golden hour was 6pm</h2>
+    <p class="lede">42 commits landed between 6 and 7pm, a quarter of the year. You merged most often between 5 and 8pm, and 15 commits came between 11pm and 2am.</p>
+    <div class="hours" id="hours" aria-label="Commits by hour of day"></div>
+    <div class="hlab"><span>midnight</span><span>6am</span><span>noon</span><span>6pm</span></div>
+    <div class="days" id="days"></div>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="wrap split">
+    <div>
+      <h2>The files you couldn't leave alone</h2>
+      <p class="lede">App.tsx was changed in 39 commits, as navigation was rebuilt again and again. The sign-up route, at 38, carried booking links, membership numbers and parts that switch on and off.</p>
+      <div class="three" style="grid-template-columns:minmax(0,1fr)">
+        <div><h3>Biggest single commit</h3><p>"Redesign as an operations platform: sidebar shell, design system, data tables" on 5 November, 8,542 lines changed.</p></div>
+      </div>
+    </div>
+    <ul class="files" id="files"></ul>
+  </div>
+</section>
+
+<section class="band orange">
+  <div class="wrap">
+    <h2>Plot twist: you kept less data, on purpose</h2>
+    <p class="lede">On 24 and 25 November two commits removed far more than they added. Participant data became generic, minimal and encrypted, and people now keep only a name, participant ID and role.</p>
+    <div class="vs" id="vs"></div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>What shipped this year</h2>
+    <p class="lede">92 pull requests merged, #1 to #93. These are the headline features.</p>
+    <div class="ship" id="ship"></div>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="wrap">
+    <h2>The crew</h2>
+    <div class="three">
+      <div><h3>168 commits by Claude</h3><p>Every feature, fix and doc came in on a claude/ branch and went through a pull request.</p></div>
+      <div><h3>92 pull requests merged by you</h3><p>Every change was reviewed and merged by hand, plus one commit of your own to patch react-router and cross-spawn CVEs.</p></div>
+      <div><h3>What it adds up to</h3><p>331 files: 209 TypeScript, 45 database migrations and 38 test files holding 238 tests.</p></div>
+    </div>
+  </div>
+</section>
+
+<footer class="band" style="padding-block:28px">
+  <div class="wrap foot"><span>From the lincolnrieger/campcount git history, times in Adelaide time.</span><span>Lines added and removed count non-merge commits.</span></div>
+</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const figs=[["169","commits"],["92","pull requests merged"],["108,793","lines added"],["41,705","lines removed"],["17","days with commits"],["45","days start to finish"]];
+$('figs').innerHTML=figs.map(([n,l])=>`<div class="fig"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+
+const daily={"2026-10-23":14,"2026-10-24":11,"2026-10-26":2,"2026-11-05":16,"2026-11-08":2,"2026-11-10":5,"2026-11-20":19,"2026-11-21":13,"2026-11-22":8,"2026-11-23":40,"2026-11-24":18,"2026-11-25":2,"2026-12-02":1,"2026-12-03":4,"2026-12-04":6,"2026-12-05":7,"2026-12-06":1};
+const start=new Date(2026,9,19),first=new Date(2026,9,23),last=new Date(2026,11,6);
+const key=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+let cells='';
+for(let i=0;i<49;i++){
+  const d=new Date(2026,9,19+i),k=key(d),n=daily[k]||0;
+  const out=d<first||d>last;
+  const lv=out?'o':n===0?'':n<5?'d1':n<12?'d2':n<20?'d3':'d4';
+  const lab=d.toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'});
+  cells+=`<i class="${lv}" title="${out?'':lab+': '+n+' commit'+(n===1?'':'s')}"></i>`;
+}
+$('qr').innerHTML=cells;
+
+const day1=[["12:44","Discovery decision log from requirements round 1"],["12:51","Draft Release 1 requirements and architecture"],["13:03","API: schema, passwordless auth, roles, events, staff"],["13:08","Web app foundation, CI and README"],["13:20","Roster import, dietary review, roster view, printable lanyards"],["13:25","Scanning engine: activities, meals, stations, uploads"],["13:33","Offline-first scanning screen and station pairing"],["13:40","Live dashboard, reconciliation, close-out, exports"],["13:41","Paper roll sheets, operations runbook, known limitations"]];
+$('day1').innerHTML=day1.map(([t,s])=>`<li><b>${t}</b><span>${esc(s)}</span></li>`).join('');
+
+const weeks=[["19–25 Oct",25],["26 Oct–1 Nov",2],["2–8 Nov",18],["9–15 Nov",5],["16–22 Nov",40],["23–29 Nov",60],["30 Nov–6 Dec",19]];
+const wmax=Math.max(...weeks.map(w=>w[1]));
+$('weeks').innerHTML=weeks.map(([l,n])=>`<div class="wk${n===wmax?' top':''}"><span class="lab">${l}</span><div class="bar"><i style="width:${n/wmax*100}%"></i></div><span class="v">${n}</span></div>`).join('');
+
+const hours=[4,2,0,0,0,0,0,2,0,0,2,8,7,15,11,5,9,16,42,12,10,9,6,9];
+const hmax=Math.max(...hours);
+$('hours').innerHTML=hours.map((n,h)=>`<i class="${n===hmax?'pk':''}" style="height:${Math.max(n/hmax*100,n?2:0)}%" title="${h}:00, ${n} commits"></i>`).join('');
+
+const days=[["Mon",42],["Tue",23],["Wed",3],["Thu",20],["Fri",39],["Sat",31],["Sun",11]];
+const dmax=Math.max(...days.map(d=>d[1]));
+$('days').innerHTML=days.map(([d,n])=>`<div class="day"><div class="col"><i style="height:${n/dmax*100}%"></i></div><b>${n}</b><span>${d}</span></div>`).join('');
+
+const files=[["src/web/App.tsx",39],["src/worker/routes/signup.ts",38],["src/shared/schemas.ts",32],["src/worker/routes/roster.ts",28],["docs/operations.md",28],["src/web/pages/Participant.tsx",26],["src/web/components/SignupPanel.tsx",25],["src/web/pages/Roster.tsx",24]];
+$('files').innerHTML=files.map(([f,n])=>`<li><code>${esc(f)}</code><b>${n}</b><div class="fb"><i style="width:${n/files[0][1]*100}%"></i></div></li>`).join('');
+
+const vs=[["Generic, minimal and encrypted participant data","24 Nov",2797,4162],["Keep only name, participant ID and role","25 Nov",1906,5494]];
+const vmax=5494;
+$('vs').innerHTML=vs.map(([t,d,a,r])=>`<div><h3 style="font-size:21px">${esc(t)}</h3><div style="font-size:14px;margin-top:4px">${d}</div><div class="pair"><span class="k">added</span><div class="bar"><i style="width:${a/vmax*100}%;opacity:.55"></i></div><b>${a.toLocaleString('en-AU')}</b></div><div class="pair"><span class="k">removed</span><div class="bar"><i style="width:${r/vmax*100}%"></i></div><b>${r.toLocaleString('en-AU')}</b></div></div>`).join('');
+
+const ship=[["Offline-first scanning","Activity and meal scans that keep working with patchy signal, synced from paired stations."],["QR lanyards","A lanyard designer, print sheets or card-sized PDFs, issue dates, and spare cards linked on the day."],["Roster import","Several spreadsheets and every workbook tab joined, columns matched, dietaries pooled and reviewed."],["Meals","Meal items with allergens and alternatives, food conflicts, JSON import and export, and a who-has-eaten report."],["Programme","Schedules, teams, drop-in activities, booking links with limits, and kiosk pages."],["Leader roster","Duty cards, on duty now, a timetable, weekend roles and a clash banner."],["Side Quest","A collecting game where young people scan leaders' lanyards, with standings for everyone."],["Song requests","A Songs tab on camp pages and a DJ link that needs no account."],["People and reports","Notes, early pickups, left camp, and a Left and withdrawn report for close-out."],["Privacy by design","Passwordless sign-in, event-scoped roles, an audit log, and encrypted minimal participant data."]];
+$('ship').innerHTML=ship.map(([h,p])=>`<div class="tag"><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('');
+}
+</script>
+</body>
+</html>
