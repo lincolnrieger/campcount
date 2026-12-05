@@ -47,6 +47,8 @@ interface Spare {
   linkedAt: string | null;
   person: { registrationId: string; name: string } | null;
   working: boolean;
+  /** The lanyard this spare replaced, if it replaced one. */
+  originalShortCode: string | null;
 }
 interface Registration {
   id: string;
@@ -113,7 +115,8 @@ export function SpareCards() {
         help={
           <>
             Spare cards are printed with no name. On the day, give one to someone who registers late or forgot their lanyard, write their name on it, and link it to them here.
-            Until it’s linked, a spare card doesn’t scan as anyone. Linking it makes it their lanyard, and any lanyard they had stops working.
+            Until it’s linked, a spare card doesn’t scan as anyone. Linking it makes it their lanyard, and any lanyard they had stops working. If they find their own
+            lanyard, choose Back to their own lanyard: it works again and the spare goes back in the pile.
           </>
         }
       />
@@ -179,6 +182,33 @@ export function SpareCards() {
       toast(err instanceof ApiFailure ? err.message : 'The PDF couldn’t be made. Try again.', { tone: 'error' });
     } finally {
       setProgress(null);
+    }
+  }
+
+  async function giveBack(s: Spare) {
+    const name = s.person?.name ?? 'them';
+    const ok = await confirm({
+      title: s.originalShortCode ? `Back to ${name}’s own lanyard?` : `Unlink spare ${s.number}?`,
+      body: s.originalShortCode ? (
+        <p>
+          Their own lanyard ({s.originalShortCode}) works again, and spare {s.number} stops working for them and goes back with the spare cards, ready to give to someone else.
+          Take the spare back from them.
+        </p>
+      ) : (
+        <p>
+          Spare {s.number} stops working for {name} and goes back with the spare cards. They didn’t have a lanyard before this one, so they’ll have none until you link or
+          print one.
+        </p>
+      ),
+      confirm: s.originalShortCode ? 'Use their own lanyard' : 'Unlink',
+    });
+    if (!ok) return;
+    try {
+      const res = await api<{ restored: boolean }>(`${path}/spare-cards/${s.id}/return`, { body: {} });
+      toast(res.restored ? `${name}’s own lanyard works again. Spare ${s.number} is back with the spares.` : `Spare ${s.number} is back with the spares`);
+      await load();
+    } catch (err) {
+      toast(fail(err), { tone: 'error' });
     }
   }
 
@@ -257,6 +287,11 @@ export function SpareCards() {
                       <Menu
                         label={`More actions for spare ${s.number}`}
                         items={[
+                          !!s.linkedAt &&
+                            s.working && {
+                              label: s.originalShortCode ? 'Back to their own lanyard…' : 'Unlink and put back…',
+                              onSelect: () => void giveBack(s),
+                            },
                           !!s.linkedAt && { label: 'Link to someone else…', onSelect: () => setLinking(s) },
                           !s.linkedAt && { label: 'Print this card', onSelect: () => void download([s]) },
                           !s.linkedAt && { label: 'Throw away…', danger: true, onSelect: () => void throwAway(s) },
