@@ -31,7 +31,7 @@ import {
 import type { SortState } from '../ui';
 import { useEvent } from './EventLayout';
 
-type Filter = 'all' | 'youth' | 'adult' | 'nocard' | 'withdrawn';
+type Filter = 'all' | 'youth' | 'adult' | 'nocard' | 'left' | 'withdrawn';
 type Column = 'name' | 'id' | 'role' | 'card';
 const SORT_LABEL: Record<Column, string> = { name: 'Name', id: 'Participant ID', role: 'Role', card: 'Lanyard' };
 
@@ -59,6 +59,7 @@ export function Roster() {
   const active = all.filter((r) => r.status === 'active');
   const withdrawn = all.length - active.length;
   const withoutCard = active.filter((r) => !r.shortCode).length;
+  const leftCamp = active.filter((r) => r.leftAt).length;
 
   // Everything except the chip filter, so the chips can show what each would give.
   const base = all.filter((r) => matchesSearch(query, fullName(r), r.firstName, r.participantId, r.shortCode));
@@ -67,6 +68,7 @@ export function Roster() {
     if (f === 'youth' && r.kind !== 'youth') return false;
     if (f === 'adult' && r.kind !== 'adult') return false;
     if (f === 'nocard' && r.shortCode) return false;
+    if (f === 'left' && !r.leftAt) return false;
     return true;
   };
   const count = (f: Filter) => base.filter((r) => inFilter(r, f)).length;
@@ -211,6 +213,7 @@ export function Roster() {
   const flags = (r: Registration) => (
     <>
       {r.status === 'withdrawn' && <Badge>Withdrawn</Badge>}
+      {r.status === 'active' && r.leftAt && <Badge>Not returning</Badge>}
       {r.status === 'active' && !r.shortCode && <Badge tone="warning">No lanyard</Badge>}
     </>
   );
@@ -290,6 +293,7 @@ export function Roster() {
                 { value: 'youth', label: 'Participants', count: count('youth') },
                 { value: 'adult', label: 'Leaders', count: count('adult') },
                 ...(withoutCard > 0 || filter === 'nocard' ? [{ value: 'nocard' as const, label: 'No lanyard', count: count('nocard') }] : []),
+                ...(leftCamp > 0 || filter === 'left' ? [{ value: 'left' as const, label: 'Not returning', count: count('left') }] : []),
                 ...(withdrawn > 0 || filter === 'withdrawn' ? [{ value: 'withdrawn' as const, label: 'Withdrawn', count: count('withdrawn') }] : []),
               ]}
             />

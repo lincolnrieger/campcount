@@ -60,7 +60,7 @@ async function snapshot(c: AppContext) {
 
   const [people, credentials, bookings, timeline] = await Promise.all([
     c.env.DB.prepare(
-      `SELECT r.id, p.participant_id, p.first_name, p.last_name, r.kind, r.status
+      `SELECT r.id, p.participant_id, p.first_name, p.last_name, r.kind, r.status, r.left_at
          FROM registrations r JOIN people p ON p.id = r.person_id WHERE r.event_id = ?`,
     )
       .bind(eventId)
@@ -91,6 +91,7 @@ async function snapshot(c: AppContext) {
         ...(showNumbers ? { participantId: p.participant_id } : {}),
         kind: p.kind,
         withdrawn: p.status === 'withdrawn',
+        leftAt: p.left_at ?? null,
         booked: booked.has(p.id!),
         state: state ? { present: state.present, visits: state.visits, lastAcceptedAt: state.lastAcceptedAt } : null,
       };

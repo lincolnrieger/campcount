@@ -29,6 +29,8 @@ export interface ReportPerson {
   /** The job they hold for the whole camp (Catering, First Aid…); '' when none. */
   weekendRole: string;
   status: string;
+  /** When they left camp for good; null if they haven't. */
+  leftAt: string | null;
 }
 
 export interface ScanRecord {
@@ -90,7 +92,7 @@ export async function loadEventModel(db: D1Database, eventId: string, includeSit
     db.prepare(`SELECT * FROM meal_services WHERE event_id = ? ORDER BY starts_at IS NULL, starts_at, created_at`).bind(eventId).all<Record<string, any>>(),
     db
       .prepare(
-        `SELECT r.id, p.first_name, p.last_name, p.participant_id, r.kind, r.status, r.weekend_role
+        `SELECT r.id, p.first_name, p.last_name, p.participant_id, r.kind, r.status, r.weekend_role, r.left_at
            FROM registrations r JOIN people p ON p.id = r.person_id WHERE r.event_id = ?`,
       )
       .bind(eventId)
@@ -143,6 +145,7 @@ export async function loadEventModel(db: D1Database, eventId: string, includeSit
         kind: p.kind!,
         weekendRole: p.weekend_role ?? '',
         status: p.status!,
+        leftAt: p.left_at ?? null,
       },
     ]),
   );
@@ -174,11 +177,23 @@ export async function loadEventModel(db: D1Database, eventId: string, includeSit
         deviceTime: r.deviceTime,
         credentialRevoked: r.credentialRevoked,
         registrationWithdrawn: peopleMap.get(r.registrationId!)?.status === 'withdrawn',
+        leftAt: peopleMap.get(r.registrationId!)?.leftAt ?? null,
         booked: r.booked,
       }));
     replays.set(ctx.key, replay(ctx.rules, timeline));
   }
   return { contexts, people: peopleMap, scans: records, replays };
+}
+
+/**
+ * Is this person expected at a meal? Not once they've left camp for good:
+ * a meal that starts after they left (or has no time, once they've left)
+ * doesn't count them.
+ */
+export function expectedAtMeal(person: Pick<ReportPerson, 'status' | 'leftAt'>, mealStartsAt: string | null): boolean {
+  if (person.status !== 'active') return false;
+  if (!person.leftAt) return true;
+  return mealStartsAt !== null && Date.parse(mealStartsAt) < Date.parse(person.leftAt);
 }
 
 export function summarise(model: EventModel) {
@@ -201,7 +216,7 @@ export function summarise(model: EventModel) {
       acceptedScans: accepted.length,
       duplicates: outcomes.filter((o) => o.outcome === 'duplicate').length,
       needsReview: outcomes.filter((o) => o.outcome === 'review').length,
-      expected: ctx.type === 'meal' ? active.length : null,
+      expected: ctx.type === 'meal' ? active.filter((p) => expectedAtMeal(p, ctx.startsAt)).length : null,
     };
   });
   return {
@@ -210,6 +225,7 @@ export function summarise(model: EventModel) {
       youth: active.filter((p) => p.kind === 'youth').length,
       adults: active.filter((p) => p.kind === 'adult').length,
       withdrawn: model.people.size - active.length,
+      leftCamp: active.filter((p) => p.leftAt).length,
     },
     contexts,
   };
@@ -236,6 +252,10 @@ export interface MealAttendancePerson {
   ate: string[];
   /** When each of those meals was first recorded, by meal id. */
   firstAt: Record<string, string>;
+  /** When they left camp for good, if they did. */
+  leftAt: string | null;
+  /** Meals they count towards: every meal before they left, plus any they were served at. */
+  expected: string[];
 }
 
 /**
@@ -248,7 +268,19 @@ export function mealAttendance(model: EventModel): { meals: MealAttendanceMeal[]
   const people = new Map<string, MealAttendancePerson>();
   for (const p of model.people.values()) {
     if (p.status !== 'active') continue;
-    people.set(p.id, { id: p.id, name: p.name, firstName: p.firstName, lastName: p.lastName, participantId: p.participantId, kind: p.kind, weekendRole: p.weekendRole, ate: [], firstAt: {} });
+    people.set(p.id, {
+      id: p.id,
+      name: p.name,
+      firstName: p.firstName,
+      lastName: p.lastName,
+      participantId: p.participantId,
+      kind: p.kind,
+      weekendRole: p.weekendRole,
+      ate: [],
+      firstAt: {},
+      leftAt: p.leftAt,
+      expected: mealCtx.filter((m) => expectedAtMeal(p, m.startsAt)).map((m) => m.id!),
+    });
   }
   const meals: MealAttendanceMeal[] = [];
   for (const ctx of mealCtx) {
@@ -260,6 +292,7 @@ export function mealAttendance(model: EventModel): { meals: MealAttendanceMeal[]
       const person = people.get(id);
       if (!person) continue;
       person.ate.push(ctx.id!);
+      if (!person.expected.includes(ctx.id!)) person.expected.push(ctx.id!);
     }
     // The first accepted scan is when they were served.
     for (const scan of model.scans) {

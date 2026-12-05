@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { ROLE_LABEL, roleStyle } from '../../shared/roles';
-import { dayInZone, dayLabel, timeInZone, timeRange } from '../../shared/time';
+import { clockInZone, dayInZone, dayLabel, eventDays, timeInZone, timeRange, todayInZone, zonedIso } from '../../shared/time';
 import { ApiFailure, api } from '../api';
 import type { CardPerson } from '../../shared/lanyardDesign';
 import type { Where } from '../model';
 import { scanVerb } from '../model';
 import { recordByHand } from '../scan/manual';
 import { useApi } from '../useApi';
-import { Badge, Banner, Button, ButtonLink, Field, Icon, LoadError, Loading, Menu, PageHeader, Section, SkeletonHeader, SkeletonRows, useConfirm, useToast } from '../ui';
+import { Badge, Banner, Button, ButtonLink, Choice, Field, Icon, LoadError, Loading, Menu, PageHeader, Section, Sheet, SkeletonHeader, SkeletonRows, useConfirm, useToast } from '../ui';
 import type { MenuItem, Tone } from '../ui';
 import { useEvent } from './EventLayout';
 
@@ -24,13 +24,15 @@ interface PersonData {
     status: 'active' | 'withdrawn';
     /** Their role for the whole camp, like Catering. Empty for none. */
     weekendRole: string;
+    /** When they left camp for good; null if they haven't. */
+    leftAt: string | null;
     shortCode: string | null;
   };
   /** Weekend roles already in use at this camp, to suggest. */
   weekendRoles: string[];
   /** Leader roster duties they're on, soonest first. */
   duties: { title: string; location: string; notes: string; startsAt: string; endsAt: string | null; with: string }[];
-  can: { edit: boolean; cards: boolean };
+  can: { edit: boolean; cards: boolean; leave?: boolean };
   where: Where | null;
   bookings: { activityId: string; name: string; startsAt: string | null; endsAt: string | null; selfBooked: boolean }[];
   history: { id: string; at: string; type: 'activity' | 'meal' | 'site'; place: string; direction: 'in' | 'out'; method: string; outcome: string; message: string; by: string }[];
@@ -77,6 +79,70 @@ function RightNow({ where, tz }: { where: Where; tz: string }) {
   );
 }
 
+/** When did they leave? Now, or an earlier time today or on another camp day. No reason is asked or kept. */
+function LeftCampForm({ days, tz, onSubmit, onCancel }: { days: string[]; tz: string; onSubmit: (at: string | null) => Promise<void>; onCancel: () => void }) {
+  const today = todayInZone(tz);
+  const [when, setWhen] = useState<'now' | 'earlier'>('now');
+  const [day, setDay] = useState(days.includes(today) ? today : (days[0] ?? today));
+  const [time, setTime] = useState(() => clockInZone(new Date().toISOString(), tz));
+  const [error, setError] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    let at: string | null = null;
+    if (when === 'earlier') {
+      if (!/^\d{2}:\d{2}$/.test(time)) return setError('Enter the time they left');
+      at = zonedIso(day, time, tz);
+      if (Date.parse(at) > Date.now()) return setError("That's in the future");
+    }
+    setError(undefined);
+    setBusy(true);
+    try {
+      await onSubmit(at);
+    } catch (err) {
+      setError(err instanceof ApiFailure ? err.message : 'No connection. Check your signal and try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="form" onSubmit={submit} noValidate>
+      <p>They’ve gone home and won’t be back. Their departure is recorded and they’re signed out of any activity. They stop being expected at meals after this time.</p>
+      <fieldset className="field">
+        <legend className="field-label">When did they leave?</legend>
+        <Choice type="radio" name="left-when" label="Just now" checked={when === 'now'} onChange={() => setWhen('now')} />
+        <Choice type="radio" name="left-when" label="Earlier" checked={when === 'earlier'} onChange={() => setWhen('earlier')} />
+      </fieldset>
+      {when === 'earlier' && (
+        <>
+          {days.length > 1 && (
+            <Field id="left-day" label="Day">
+              <select className="select" value={day} onChange={(e) => setDay(e.target.value)}>
+                {days.map((d) => (
+                  <option key={d} value={d}>
+                    {dayLabel(d, 'long')}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          <Field id="left-time" label="Time" error={error}>
+            <input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+          </Field>
+        </>
+      )}
+      {when === 'now' && error && <p className="field-error">{error}</p>}
+      <p className="meta">Only the time is kept, not why they left.</p>
+      <div className="btn-row">
+        <Button type="submit" kind="primary" busy={busy} busyLabel="Saving…">
+          Mark as not returning
+        </Button>
+        <Button onClick={onCancel}>Cancel</Button>
+      </div>
+    </form>
+  );
+}
+
 /** One person on the event: where they are now, their activities and their history. */
 export function Person() {
   const { event, can, base } = useEvent();
@@ -85,6 +151,7 @@ export function Person() {
   const location = useLocation();
   const toast = useToast();
   const confirm = useConfirm();
+  const [leavingSheet, setLeavingSheet] = useState(false);
   const path = `/events/${event.id}/registrations/${registrationId}`;
   const { data, error, loading, reload } = useApi<PersonData>(path);
   const fromHome = (location.state as { from?: string } | null)?.from === 'home';
@@ -111,7 +178,7 @@ export function Person() {
   const r = data.registration;
   const fullName = `${r.firstName} ${r.lastName}`.trim();
   const tz = event.timezone;
-  const canMark = event.status === 'open' && event.features.site && can('site.scan') && data.where?.site && r.status === 'active';
+  const canMark = event.status === 'open' && event.features.site && can('site.scan') && data.where?.site && r.status === 'active' && !r.leftAt;
   const leaving = data.where?.site === 'on';
 
   async function mark() {
@@ -196,6 +263,16 @@ export function Person() {
     }
   }
 
+  async function undoLeft() {
+    try {
+      await api(`${path}/left`, { method: 'DELETE' });
+      await reload();
+      toast(`${fullName} is expected back at camp`);
+    } catch (err) {
+      fail(err);
+    }
+  }
+
   async function restore() {
     try {
       await setStatus('active');
@@ -213,6 +290,8 @@ export function Person() {
     data.can.cards && r.shortCode && { label: 'Download lanyard', onSelect: () => void downloadCard() },
     data.can.cards && r.status === 'active' && !r.shortCode && { label: 'Issue lanyard', onSelect: () => void issueCard() },
     data.can.cards && r.shortCode && { label: 'Replace lanyard…', onSelect: () => void replaceCard() },
+    data.can.leave && r.status === 'active' && !r.leftAt && { label: 'Left camp, not returning…', onSelect: () => setLeavingSheet(true) },
+    data.can.leave && r.status === 'active' && r.leftAt && { label: 'Undo not returning', onSelect: () => void undoLeft() },
     data.can.edit && (r.status === 'active' ? { label: 'Withdraw from event…', onSelect: () => void withdraw() } : { label: 'Restore to event', onSelect: () => void restore() }),
     data.can.edit && {
       label: 'Delete person…',
@@ -254,6 +333,7 @@ export function Person() {
             <span>{ROLE_LABEL[r.kind]}</span>
             {r.weekendRole && <span>{r.weekendRole}</span>}
             {r.status === 'withdrawn' && <Badge tone="error">Withdrawn</Badge>}
+            {r.status === 'active' && r.leftAt && <Badge tone="warning">Not returning</Badge>}
           </>
         }
         primary={
@@ -283,6 +363,38 @@ export function Person() {
           Withdrawn. Their card doesn’t scan.
         </Banner>
       )}
+
+      {r.status === 'active' && r.leftAt && (
+        <Banner
+          tone="info"
+          action={
+            data.can.leave && (
+              <Button small busyLabel="Saving…" onAction={undoLeft}>
+                Undo
+              </Button>
+            )
+          }
+        >
+          Left camp {dayLabel(dayInZone(r.leftAt, tz))} at {timeInZone(r.leftAt, tz)}, not returning.{' '}
+          <span className="meta">Not expected at meals after that. If their card is scanned, the scanner shows a warning.</span>
+        </Banner>
+      )}
+
+      <Sheet open={leavingSheet} title={`${fullName}: left camp, not returning`} onClose={() => setLeavingSheet(false)}>
+        {leavingSheet && (
+          <LeftCampForm
+            days={eventDays(event.startsOn, event.endsOn)}
+            tz={tz}
+            onCancel={() => setLeavingSheet(false)}
+            onSubmit={async (at) => {
+              const res = await api<{ signedOut: number }>(`${path}/left`, { body: at ? { at } : {} });
+              setLeavingSheet(false);
+              await reload();
+              toast(res.signedOut ? `${fullName} marked as not returning. Departure recorded.` : `${fullName} marked as not returning`);
+            }}
+          />
+        )}
+      </Sheet>
 
       <div className="columns person-columns">
         <div className="sections person-main">

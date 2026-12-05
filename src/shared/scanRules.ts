@@ -43,6 +43,8 @@ export interface ScanFacts {
   credentialRevoked: boolean;
   registrationWithdrawn: boolean;
   booked: boolean;
+  /** When they were marked as having left camp for good, if they were. */
+  leftAt?: string | null;
 }
 
 export interface Evaluation {
@@ -71,7 +73,13 @@ export function evaluateScan(rules: ContextRules, state: PersonState, scan: Scan
   const accept = (message: string, next: PersonState, warning: string | null = null): Evaluation => ({
     outcome: 'accepted',
     message,
-    warning: warning ?? (scan.registrationWithdrawn ? 'Marked as withdrawn from this event.' : null),
+    warning:
+      warning ??
+      (scan.registrationWithdrawn
+        ? 'Marked as withdrawn from this event.'
+        : scan.leftAt && scan.deviceTime >= scan.leftAt
+          ? 'Marked as left camp, not returning.'
+          : null),
     next,
   });
 

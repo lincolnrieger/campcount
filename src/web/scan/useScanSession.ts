@@ -16,6 +16,8 @@ export interface SnapshotPerson {
   participantId?: string;
   kind: 'youth' | 'adult';
   withdrawn: boolean;
+  /** When they left camp for good (older snapshots don't have it). */
+  leftAt?: string | null;
   booked: boolean;
   state: PersonState | null;
 }
@@ -111,6 +113,7 @@ export function useScanSession(eventId: string, type: ContextType, contextId: st
           deviceTime: e.item.deviceTime,
           credentialRevoked: false,
           registrationWithdrawn: person?.withdrawn ?? false,
+          leftAt: person?.leftAt ?? null,
           booked: person?.booked ?? false,
         },
         { presentNow },
@@ -160,7 +163,7 @@ export function useScanSession(eventId: string, type: ContextType, contextId: st
           evaluation = evaluateScan(
             snapshot.context.rules,
             states.map.get(person.id) ?? EMPTY_STATE,
-            { direction, deviceTime, credentialRevoked: credential?.revoked ?? false, registrationWithdrawn: person.withdrawn, booked: person.booked },
+            { direction, deviceTime, credentialRevoked: credential?.revoked ?? false, registrationWithdrawn: person.withdrawn, leftAt: person.leftAt ?? null, booked: person.booked },
             { presentNow: states.presentNow },
           );
         }

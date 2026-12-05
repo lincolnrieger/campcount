@@ -25,6 +25,14 @@ const scan = (registrationId: string, minute: number, o: Partial<TimelineScan> =
 });
 
 describe('meal rules', () => {
+  it('warns when someone marked as gone home is scanned after they left', () => {
+    const leftAt = '2026-12-05T01:10:00.000Z';
+    const scans = [scan('a', 5, { leftAt }), scan('b', 20, { leftAt })];
+    const r = replay({ type: 'meal' }, scans);
+    expect(r.outcomes.get(scans[0]!.id)).toMatchObject({ outcome: 'accepted', warning: null });
+    expect(r.outcomes.get(scans[1]!.id)).toMatchObject({ outcome: 'accepted', warning: 'Marked as left camp, not returning.' });
+  });
+
   it('counts one serving per person no matter how often they are scanned', () => {
     const scans = [scan('a', 1), scan('a', 2), scan('b', 3), scan('a', 4)];
     const r = replay({ type: 'meal' }, scans);

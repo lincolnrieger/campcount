@@ -76,6 +76,7 @@ interface TimelineRow {
   device_time: string;
   revoked: number;
   withdrawn: number;
+  left_at: string | null;
   booked: number;
 }
 
@@ -88,7 +89,7 @@ export async function loadTimeline(db: D1Database, eventId: string, ctx: ScanCon
     .prepare(
       `SELECT s.id, s.registration_id, s.direction, s.device_time,
               CASE WHEN c.revoked_at IS NOT NULL AND c.revoked_at <= s.device_time THEN 1 ELSE 0 END AS revoked,
-              CASE WHEN r.status = 'withdrawn' THEN 1 ELSE 0 END AS withdrawn,
+              CASE WHEN r.status = 'withdrawn' THEN 1 ELSE 0 END AS withdrawn, r.left_at,
               CASE WHEN ?3 = 'activity' AND EXISTS (SELECT 1 FROM activity_bookings b WHERE b.activity_id = s.context_id AND b.registration_id = s.registration_id) THEN 1 ELSE 0 END AS booked
          FROM scans s
          JOIN registrations r ON r.id = s.registration_id
@@ -106,6 +107,7 @@ export async function loadTimeline(db: D1Database, eventId: string, ctx: ScanCon
     deviceTime: r.device_time,
     credentialRevoked: r.revoked === 1,
     registrationWithdrawn: r.withdrawn === 1,
+    leftAt: r.left_at,
     booked: r.booked === 1,
   }));
 }
